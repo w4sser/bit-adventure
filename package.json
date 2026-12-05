@@ -1,0 +1,8 @@
+{
+  "name": "bit-adventure",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The Quiet: a BIT point-and-click slice in procedural WebGL2 pixels. No engine, no libraries, no sprites.",
+  "scripts": { "test": "node --test tests/*.test.mjs" }
+}
