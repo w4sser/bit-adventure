@@ -1,4 +1,5 @@
-// Radio room of relay K-4, painted procedurally into two 320x180 buffers (no sprites, no images).
+// Relay K-4, painted procedurally into two 320x180 buffers per room (no sprites, no images).
+// This file holds the shared painting kit, the room shell (same camera in every room) and the radio room.
 //   albedo: rgb = surface colour (form shading baked in), a = surface type (see T)
 //   emit:   r = CRT glass (cyan), g = lamp bulbs (amber), b = status LED (coral), a = dial/VU backlight (amber)
 // Lighting, sky, sea, dust and CRT content are done per frame in the shader.
@@ -38,7 +39,8 @@ function vnoise(x, y) {
 export function leftEdge(y) { return y < WALL.y0 ? WALL.x0 - (WALL.y0 - y) * 2 : y <= WALL.y1 ? WALL.x0 : WALL.x0 - (y - WALL.y1) * (120 / 42); }
 export function rightEdge(y) { return W - leftEdge(y); }
 
-export function paintScene() {
+// Painting kit over a fresh pair of buffers.
+export function makeKit() {
   const alb = new Uint8Array(W * H * 4), emi = new Uint8Array(W * H * 4);
   const set = (x, y, c, t, k = 1) => {
     x |= 0; y |= 0; if (x < 0 || y < 0 || x >= W || y >= H) return;
@@ -58,6 +60,12 @@ export function paintScene() {
   const ring = (cx, cy, r, c, t, k = 1) => { for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) { const d = Math.sqrt(x * x + y * y); if (d <= r + 0.5 && d > r - 0.7) set(cx + x, cy + y, c, t, k); } };
   const text = (s, x, y, c, t, sc = 1, wear = 0.15) => drawText(s, x, y, (px, py) => { if (hash(px * 3, py * 7) > wear) set(px, py, c, t, 0.9 + hash(px, py) * 0.15); }, sc);
 
+  return { alb, emi, set, glow, rect, box, disc, ring, text, grain };
+}
+
+// Room shell shared by all three rooms: side walls, ceiling, back wall, floor, ceiling beam, pipe run.
+export function paintShell(k) {
+  const { set, rect, disc, ring, grain } = k;
   // 1. Room shell: ceiling, side walls, back wall, floor.
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const le = leftEdge(y), re = rightEdge(y);
@@ -97,18 +105,6 @@ export function paintScene() {
       set(x, y, hash(x, y) > 0.985 ? PAL.olive : PAL.floor, T.FLOOR, k);
     }
   }
-  // Left side wall: vertical riser pipe with a valve.
-  for (let y = 0; y < H; y++) { const le = leftEdge(y); for (let x = 18; x <= 22; x++) if (x < le - 1) set(x, y, PAL.steel, T.OBJ, [1.3, 1.1, 0.95, 0.75, 0.5][x - 18]); }
-  disc(20, 96, 3, PAL.coral, T.OBJ, 0.75); set(20, 96, PAL.steelDk, T.OBJ);
-  // Right side wall: doorway to the guard room, in perspective (back-wall-plane Y 54..120).
-  for (let x = 289; x <= 312; x++) {
-    const s = (x - VP[0]) / (WALL.x1 - VP[0]), top = VP[1] + (54 - VP[1]) * s, bot = VP[1] + (120 - VP[1]) * s;
-    for (let y = Math.floor(top) - 2; y <= Math.ceil(bot); y++) {
-      const frame = x <= 290 || x >= 311 || y < top;
-      if (frame) set(x, y, PAL.concrete, T.BACK, x <= 290 ? 1.25 : 0.8);
-      else { const k = (y - top) / (bot - top); set(x, y, k > 0.82 ? PAL.floorDk : PAL.navy, k > 0.82 ? T.FLOOR : T.BACK, 0.55 + k * 0.35 + (x - 291) * 0.012); if (k > 0.82) glow(x, y, 3, Math.round(70 * (1 - Math.abs(x - 300) / 12))); }
-    }
-  }
   // Ceiling beam.
   for (let x = 0; x < W; x++) for (let y = 2; y <= 9; y++) if (x >= leftEdge(y) && x < rightEdge(y)) set(x, y, PAL.concreteDk, T.BACK, y === 2 ? 1.2 : y === 9 ? 0.5 : 0.85 * grain(0.4, 0.15)(x, y));
 
@@ -124,6 +120,31 @@ export function paintScene() {
   for (let x = WALL.x0 + 6; x < WALL.x1; x += 34) rect(x, 22, x + 1, 32, PAL.steelDk, T.OBJ);
   disc(150, 25, 3, PAL.coral, T.OBJ, 0.8); ring(150, 25, 3, PAL.warn, T.OBJ, 0.7); set(150, 25, PAL.steelDk, T.OBJ);  // valve wheel
 
+}
+
+// Doorway in a side wall, in perspective (back-wall-plane Y 54..120). side: 1 right, -1 left.
+export function doorway(k, side, glowAmt = 70) {
+  const { set, glow } = k;
+  for (let xr = 289; xr <= 312; xr++) {
+    const s = (xr - VP[0]) / (WALL.x1 - VP[0]), top = VP[1] + (54 - VP[1]) * s, bot = VP[1] + (120 - VP[1]) * s;
+    const x = side > 0 ? xr : W - 1 - xr;
+    for (let y = Math.floor(top) - 2; y <= Math.ceil(bot); y++) {
+      const frame = xr <= 290 || xr >= 311 || y < top;
+      if (frame) set(x, y, PAL.concrete, T.BACK, xr <= 290 ? 1.25 : 0.8);
+      else { const kk = (y - top) / (bot - top); set(x, y, kk > 0.82 ? PAL.floorDk : PAL.navy, kk > 0.82 ? T.FLOOR : T.BACK, 0.55 + kk * 0.35 + (xr - 291) * 0.012); if (kk > 0.82) glow(x, y, 3, Math.round(glowAmt * (1 - Math.abs(xr - 300) / 12))); }
+    }
+  }
+}
+
+// Radio room. st: { reel, lamp, slide, cabinetOpen, drive }
+export function paintRadio(st = {}) {
+  const k = makeKit();
+  const { alb, emi, set, glow, rect, box, disc, ring, text, grain } = k;
+  paintShell(k);
+  // Left side wall: vertical riser pipe with a valve.
+  for (let y = 0; y < H; y++) { const le = leftEdge(y); for (let x = 33; x <= 37; x++) if (x < le - 1) set(x, y, PAL.steel, T.OBJ, [1.3, 1.1, 0.95, 0.75, 0.5][x - 33]); }
+  disc(35, 46, 2, PAL.coral, T.OBJ, 0.75); set(35, 46, PAL.steelDk, T.OBJ);
+  doorway(k, 1); doorway(k, -1);
   // 3. Embrasure: deep concrete reveal around the window (window pixels become SKY).
   rect(WIN.x0 - 5, WIN.y0 - 5, WIN.x1 + 5, WIN.y1 + 5, PAL.concreteDk, T.BACK, grain(0.4, 0.12));
   for (let x = WIN.x0 - 5; x <= WIN.x1 + 5; x++) { set(x, WIN.y0 - 5, PAL.concrete, T.BACK, 1.25); set(x, WIN.y1 + 5, PAL.concrete, T.BACK, 0.55); }
@@ -185,7 +206,10 @@ export function paintScene() {
   disc(126, 85, 7, PAL.steelLt, T.OBJ, 0.95); disc(126, 85, 5, PAL.tape, T.OBJ, 1.0);
   ring(126, 85, 5, PAL.tape, T.OBJ, 1.4); disc(126, 85, 1, PAL.steelLt, T.OBJ, 1.2);
   for (const [ox, oy] of [[0, -3], [3, 2], [-3, 2]]) set(126 + ox, 85 + oy, PAL.black, T.OBJ);
-  ring(143, 85, 7, PAL.steel, T.OBJ, 0.8); disc(143, 85, 1, PAL.steelLt, T.OBJ, 1.3);               // empty right spindle
+  if (st.reel) {                                                                                   // second reel, back where it belongs
+    disc(143, 85, 7, PAL.steelLt, T.OBJ, 0.9); disc(143, 85, 3, PAL.tape, T.OBJ, 1.0); disc(143, 85, 1, PAL.steelLt, T.OBJ, 1.2);
+    for (let x = 126; x <= 143; x++) set(x, 92, PAL.tape, T.OBJ, 1.2);                               // tape path under the heads
+  } else { ring(143, 85, 7, PAL.steel, T.OBJ, 0.8); disc(143, 85, 1, PAL.steelLt, T.OBJ, 1.3); }    // empty right spindle
   rect(131, 93, 138, 95, PAL.steelLt, T.OBJ, () => 0.9);
   for (let i = 0; i < 6; i++) rect(120 + i * 5, 96, 122 + i * 5, 97, i === 2 ? PAL.coral : PAL.cream, T.OBJ, () => 0.75);
   for (let y = 84; y <= 98; y++) set(162, y, PAL.steelDk, T.OBJ, 1.1);
@@ -204,17 +228,58 @@ export function paintScene() {
   for (let i = 0; i < 70; i++) { const a = i / 70 * Math.PI * 2; set(193 + Math.cos(a) * 5 + Math.sin(a * 3) * 1.5, 77 + Math.sin(a) * 3, PAL.teal, T.OBJ, 0.9); }
   for (let i = 0; i < 40; i++) { const a = i / 40 * Math.PI * 2; set(202 + Math.cos(a) * 3, 83 + Math.sin(a) * 2, PAL.teal, T.OBJ, 0.9); }
   set(191, 76, PAL.coral, T.OBJ); set(200, 72, PAL.warn, T.OBJ); set(200, 71, PAL.coral, T.OBJ, 1.2);
-  text('K-4', 215, 68, PAL.cream, T.BACK, 2, 0.06);
-  text('RADIO', 216, 82, PAL.cream, T.BACK, 1, 0.03);
-  text('ROOM', 218, 89, PAL.cream, T.BACK, 1, 0.03);
+  text('K-4', 143, 40, PAL.cream, T.BACK, 2, 0.06);
+  text('RADIO', 144, 53, PAL.cream, T.BACK, 1, 0.03);
+  text('ROOM', 146, 60, PAL.cream, T.BACK, 1, 0.03);
+  // Slide projector on a stand, aimed at the bare wall right of the chart.
+  for (const lx of [174, 185]) for (let y = 104; y <= 128; y++) set(lx + (y - 104) * (lx < 180 ? -0.12 : 0.12), y, PAL.steelDk, T.OBJ, 1.1);
+  for (let y = 104; y <= 127; y++) set(180, y, PAL.steelDk, T.OBJ, 0.9);
+  box(173, 101, 186, 104, PAL.steelDk, T.OBJ);
+  box(172, 92, 185, 100, [72, 78, 70], T.OBJ, 0.1);
+  for (let x = 174; x <= 183; x += 2) set(x, 93, PAL.black, T.OBJ);                                // vents
+  box(186, 94, 189, 98, PAL.steel, T.OBJ); set(189, 96, st.lamp ? [255, 230, 180] : PAL.black, T.OBJ); // lens
+  if (st.lamp) glow(189, 96, 1, 200);
+  rect(175, 89, 181, 91, PAL.steelDk, T.OBJ);                                                       // slide carrier
+  // The slide on the wall: three letters in Morse (emit.a, lit only when the lamp is in and the room has power).
+  if (st.slide) {
+    const SX = 214, SY = 69, SW = 31, SH = 27;
+    const marks = new Set();
+    const mark = (x, y, w) => { for (let i = 0; i < w; i++) for (let j = 0; j < 2; j++) marks.add((x + i) + ',' + (y + j)); };
+    drawText('SHIFT', SX + 3, SY + 2, (x, y) => marks.add(x + ',' + y));
+    mark(SX + 5, SY + 10, 2); mark(SX + 9, SY + 10, 2); mark(SX + 13, SY + 10, 2);                 // S ...
+    mark(SX + 5, SY + 16, 2);                                                                       // E .
+    mark(SX + 5, SY + 22, 2); mark(SX + 9, SY + 22, 7);                                             // A .-
+    for (let y = SY; y < SY + SH; y++) for (let x = SX; x < SX + SW; x++) {
+      const edge = x === SX || y === SY || x === SX + SW - 1 || y === SY + SH - 1;
+      glow(x, y, 3, marks.has(x + ',' + y) ? 0 : edge ? 70 : 150);
+    }
+  }
 
   // 10. The sealed cabinet with status LED and caged lamp above.
   box(250, 58, 280, 120, PAL.steelDk, T.OBJ, 0.08);
-  box(252, 60, 278, 110, [70, 86, 96], T.OBJ, 0.1);
-  for (const hy of [66, 100]) rect(252, hy, 253, hy + 4, PAL.steelLt, T.OBJ, () => 0.8);
-  text('SEALED', 254, 70, PAL.cream, T.OBJ, 1, 0.04);
-  box(260, 80, 270, 92, PAL.steelDk, T.OBJ); for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) set(262 + c * 3, 82 + r * 3, PAL.steelLt, T.OBJ, 0.7);
-  rect(264, 63, 266, 64, [255, 140, 120], T.OBJ); for (let x = 264; x <= 266; x++) for (let y = 63; y <= 64; y++) glow(x, y, 2, 255);
+  if (!st.cabinetOpen) {
+    box(252, 60, 278, 110, [70, 86, 96], T.OBJ, 0.1);
+    for (const hy of [66, 100]) rect(252, hy, 253, hy + 4, PAL.steelLt, T.OBJ, () => 0.8);
+    text('SEALED', 254, 66, PAL.cream, T.OBJ, 1, 0.04);
+    rect(264, 61, 266, 62, [255, 140, 120], T.OBJ); for (let x = 264; x <= 266; x++) for (let y = 61; y <= 62; y++) glow(x, y, 2, 255);
+  } else {
+    rect(252, 60, 278, 110, PAL.black, T.OBJ, (x, y) => 0.9 + (y - 60) * 0.004);                  // open: dark interior, two shelves
+    for (const sy of [76, 96]) { rect(252, sy, 278, sy + 1, PAL.steel, T.OBJ, () => 0.8); }
+    for (let y = 58; y <= 112; y++) for (let x = 281; x <= 286; x++) set(x, y + Math.round((x - 281) * 0.6), [70, 86, 96], T.OBJ, x === 281 ? 1.2 : 0.75);  // door swung out
+    rect(263, 62, 265, 63, [120, 255, 200], T.OBJ); for (let x = 263; x <= 265; x++) for (let y = 62; y <= 63; y++) glow(x, y, 0, 255);
+    if (!st.drive) {                                                                                 // the Encrypted Drive
+      box(258, 86, 272, 95, [44, 52, 60], T.OBJ, 0.05); rect(260, 88, 266, 89, PAL.steelLt, T.OBJ, () => 0.8);
+      set(270, 88, [120, 255, 230], T.OBJ); glow(270, 88, 0, 255);
+    }
+  }
+  // Morse alphabet card and the key, wired into the cabinet lock.
+  const card = st.cabinetOpen ? 238 : 255;
+  rect(card, 77, card + 18, 95, PAL.paper, T.OBJ, grain(0.8, 0.08));
+  for (let r = 0; r < 6; r++) for (let c = 0; c < 3; c++) { const x = card + 2 + c * 6, y = 79 + r * 3; set(x, y, PAL.black, T.OBJ, 0.8); if ((r + c) % 3) set(x + 2, y, PAL.black, T.OBJ, 0.8), set(x + 3, y, PAL.black, T.OBJ, 0.8); else set(x + 2, y, PAL.black, T.OBJ, 0.8); }
+  const kx = st.cabinetOpen ? 240 : 259;
+  rect(kx, 103, kx + 13, 106, PAL.wood, T.OBJ, (x, y) => y === 103 ? 1.3 : 0.9);                   // key base
+  rect(kx + 2, 101, kx + 10, 101, [200, 160, 90], T.OBJ); set(kx + 10, 100, PAL.black, T.OBJ); set(kx + 11, 100, PAL.black, T.OBJ); set(kx + 10, 99, PAL.black, T.OBJ, 1.4);
+  for (let y = 98; y <= 102; y++) set(kx + 4, y, [200, 160, 90], T.OBJ, 0.8);
   for (let y = 112; y <= 119; y++) for (let x = 251; x <= 279; x++) set(x, y, ((x + y) >> 2) & 1 ? PAL.warn : PAL.black, T.OBJ, 0.75);
   rect(269, 40, 275, 41, PAL.steelDk, T.OBJ); rect(270, 42, 274, 47, PAL.steelDk, T.OBJ, () => 0.9);
   rect(271, 43, 273, 46, [255, 214, 160], T.OBJ); for (let y = 43; y <= 46; y++) for (let x = 271; x <= 273; x++) glow(x, y, 1, 255);
@@ -241,21 +306,4 @@ export function paintScene() {
   drawText('K4', 296, 156, (x, y) => set(x, y, PAL.olive, T.OBJ, 0.9));
   return { alb, emi };
 }
-
-// Hotspots in game pixels. `at` is the walk target (feet) and `face` the facing on arrival.
-export const HOTSPOTS = [
-  { id: 'fuse', name: 'fuse box', rect: [42, 62, 64, 94], at: [56, 134], face: -1 },
-  { id: 'rack', name: 'radio rack', rect: [64, 34, 104, 120], at: [90, 134], face: -1 },
-  { id: 'clip', name: 'clipboard', rect: [109, 42, 123, 63], at: [118, 134], face: 1 },
-  { id: 'tape', name: 'tape deck', rect: [114, 74, 154, 99], at: [134, 134], face: 1 },
-  { id: 'window', name: 'embrasure', rect: [170, 34, 268, 66], at: [206, 140], face: 1 },
-  { id: 'chart', name: 'chart', rect: [183, 67, 208, 89], at: [196, 134], face: 1 },
-  { id: 'cabinet', name: 'sealed cabinet', rect: [248, 56, 282, 120], at: [258, 136], face: 1 },
-];
-
-// Walkable floor: in front of the desk/rack, inside the side walls, clear of the foreground props.
-export function clampWalk(x, y) {
-  y = Math.max(130, Math.min(172, y));
-  const lo = Math.max(leftEdge(y) + 8, y > 158 ? 44 : 10), hi = Math.min(rightEdge(y) - 8, y > 144 ? 282 : 306);
-  return [Math.max(lo, Math.min(hi, x)), y];
-}
+export const paintScene = paintRadio;

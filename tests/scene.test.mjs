@@ -1,23 +1,35 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { paintScene, W, H, T, WIN, HOTSPOTS, clampWalk } from '../src/scene.js';
+import { paintRadio, W, H, T, WIN } from '../src/scene.js';
+import { ROOMS } from '../src/rooms.js';
+import { newState, paintState } from '../src/game.js';
 
-test('scene buffers are 320x180 RGBA and deterministic', () => {
-  const a = paintScene(), b = paintScene();
-  assert.equal(a.alb.length, W * H * 4);
-  assert.deepEqual(a.alb, b.alb);
-  assert.deepEqual(a.emi, b.emi);
+test('every room paints 320x180 RGBA buffers, deterministically', () => {
+  const st = paintState(newState());
+  for (const r of Object.values(ROOMS)) {
+    const a = r.paint(st), b = r.paint(st);
+    assert.equal(a.alb.length, W * H * 4); assert.deepEqual(a.alb, b.alb); assert.deepEqual(a.emi, b.emi);
+  }
 });
 test('embrasure is marked as sky so the shader draws the sea', () => {
-  const { alb } = paintScene();
+  const { alb } = paintRadio({});
   const i = ((WIN.y0 + 5) * W + WIN.x0 + 10) * 4;
   assert.equal(alb[i + 3], T.SKY);
 });
-test('every hotspot is on screen and its walk target is walkable', () => {
-  for (const h of HOTSPOTS) {
-    const [x0, y0, x1, y1] = h.rect;
-    assert.ok(x0 >= 0 && y0 >= 0 && x1 < W && y1 < H, h.id);
-    const [cx, cy] = clampWalk(h.at[0], h.at[1]);
-    assert.deepEqual([Math.round(cx), Math.round(cy)], h.at, `${h.id} target must already be inside the walk area`);
+test('only the radio room has sky', () => {
+  for (const id of ['ante', 'guard']) {
+    const { alb } = ROOMS[id].paint({});
+    for (let i = 3; i < alb.length; i += 4) assert.notEqual(alb[i], T.SKY, id);
   }
+});
+test('the slide appears only with the lamp in and the power on', () => {
+  const sum = st => { const { emi } = paintRadio(st); let n = 0; for (let y = 69; y < 96; y++) for (let x = 214; x < 245; x++) n += emi[(y * W + x) * 4 + 3]; return n; };
+  assert.equal(sum({ lamp: true, slide: false }), 0);
+  assert.ok(sum({ lamp: true, slide: true }) > 1000);
+});
+test('state shows in the pixels: fuse moved, receiver hung up, cabinet open', () => {
+  const diff = (p, a, b) => { const x = p(a).alb, y = p(b).alb; let n = 0; for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) n++; return n; };
+  assert.ok(diff(ROOMS.ante.paint, { benchFuse: 'bench' }, { benchFuse: 'radio' }) > 20);
+  assert.ok(diff(ROOMS.guard.paint, { hung: false }, { hung: true }) > 20);
+  assert.ok(diff(paintRadio, { cabinetOpen: false }, { cabinetOpen: true }) > 200);
 });
