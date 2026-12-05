@@ -10,6 +10,10 @@ uniform float uT;
 uniform vec4 uLv;   // lamp cone, wall lamps, crt/dial, lever(0..1)
 uniform vec4 uOp;   // feet x, feet y, frame, facing
 uniform vec4 uBit;  // centre x, centre y, glow, tilt(unused)
+uniform int uRoom;  // 0 entry, 1 radio room, 2 guard room
+uniform vec4 uPL[5]; uniform vec3 uPC[5];   // generic rooms: point lights (x, y, radius) and colour*intensity
+uniform vec4 uCn;   // generic rooms: downward lamp cone (x, y, spread, intensity)
+uniform vec4 uSt;   // radio room: needle offset, tuned, tape playing, slide on
 out vec4 oc;
 
 const float BACK=0., OBJ=40./255., FLOOR=85./255., PUDDLE=170./255.;
@@ -81,7 +85,20 @@ float cone(vec2 p){
 float pl(vec2 p, vec2 l, float r, bool fl){ vec2 d = p-l; if (fl) d.y *= 2.4; float a = 1./(1.+dot(d,d)/(r*r)); return a*a; }
 float crtFlick(){ return .9 + .06*sin(uT*47.) + .04*sin(uT*13.) - .25*step(.985, h21(vec2(floor(uT*14.), 3.))); }
 
+float coneG(vec2 p){
+  float hw = max((p.y-uCn.y)*uCn.z + 2.5, .5);
+  return smoothstep(hw, hw*.45, abs(p.x-uCn.x)) * smoothstep(uCn.y, uCn.y+3., p.y);
+}
+vec3 lightG(vec2 p, float typ){
+  bool fl = typ > .3 && typ < .8;
+  vec3 L = vec3(.12,.13,.21);
+  for (int i = 0; i < 5; i++) L += uPC[i] * pl(p, uPL[i].xy, max(uPL[i].z, 1.), fl);
+  if (uCn.w > 0.) L += AMBER * uCn.w * coneG(p) / (1. + sq((p.y-uCn.y)/60.)) * (fl ? 1.6 : .8);
+  L += FACE * pl(p, uBit.xy, 26., fl) * (.45 + uBit.z);
+  return L;
+}
 vec3 light(vec2 p, float typ){
+  if (uRoom != 1) return lightG(p, typ);
   bool fl = typ > .3 && typ < .8;
   float lamp = uLv.x, wall = uLv.y, crt = uLv.z * crtFlick();
   vec3 L = vec3(.15,.16,.25) + AMBER*.10*wall + AMBER*.05*lamp;
@@ -110,12 +127,27 @@ vec3 surf(vec2 p){
   if (al.a > .9) return sky(p);
   vec4 em = texelFetch(uEmi, q, 0);
   vec3 alb = al.rgb;
+  if (uRoom != 1) {
+    vec3 c = alb * light(p, al.a);
+    c += vec3(.45,1.,.75) * em.r * .9;
+    c += AMBER * em.g * 1.1;
+    c += CORAL * em.b * (.75 + .25*sin(uT*1.7)) * 1.2;
+    c += AMBER * em.a * .55;
+    return c;
+  }
   // fuse box lever (state-dependent, drawn here so the scene buffer stays static)
   float lv = mix(85., 71., uLv.w);
   if (p.x >= 53. && p.x <= 54. && p.y >= min(lv,78.) && p.y <= max(lv,78.)) alb = vec3(.62,.66,.68) * (p.x==53.?1.15:.8);
   if (p.x >= 52. && p.x <= 55. && abs(p.y-lv) <= 1.) alb = vec3(.75,.22,.18);
   // dial needle
-  if (p.x == floor(DIAL.x + 18. + sin(uT*.4)*1.2) && p.y >= DIAL.y && p.y <= DIAL.w) { alb = vec3(.55,.12,.10); em.a = 0.; }
+  if (p.x == floor(DIAL.x + uSt.x + (uSt.y > .5 ? 0. : sin(uT*.4)*1.2)) && p.y >= DIAL.y && p.y <= DIAL.w) { alb = vec3(.55,.12,.10); em.a = 0.; }
+  if (uSt.z > .5) {   // tape running: reel spokes turn
+    for (int i = 0; i < 2; i++) {
+      vec2 c = i == 0 ? vec2(126.,85.) : vec2(143.,85.);
+      vec2 d = p - c; float r = length(d);
+      if (r > 1.5 && r < 4.5 && fract((atan(d.y, d.x) + uT*(i == 0 ? 3. : 4.)) / 2.0944) < .16) alb = vec3(.06,.06,.08);
+    }
+  }
   vec3 col = alb * light(p, al.a);
   float crt = uLv.z * crtFlick();
   col += AMBER * em.g * max(uLv.x, uLv.y) * 1.1;
@@ -178,7 +210,8 @@ void main(){
   if (ch.a > 0.) {
     vec4 nr = chr(p + vec2(1.,0.)), nu = chr(p + vec2(0.,-1.)), nl = chr(p + vec2(-1.,0.));
     float rim = (nr.a == 0. ? .7 : 0.) + (nu.a == 0. ? .45 : 0.) + (nl.a == 0. ? .25 : 0.);
-    vec3 rl = DUSK * (.25 + shaft(p)*.6) * (1. + roomFlash()) + AMBER * uLv.x * cone(p) * .5 + FACE * .18;
+    vec3 rl = uRoom == 1 ? DUSK * (.25 + shaft(p)*.6) * (1. + roomFlash()) + AMBER * uLv.x * cone(p) * .5 + FACE * .18
+                         : vec3(.22,.22,.34) + AMBER * uCn.w * coneG(p) * .5 + FACE * .18 + uPC[0] * pl(p, uPL[0].xy, uPL[0].z, false) * 1.5;
     if (ch.a < .66) col = vec3(.31,.82,.86) * 1.15;
     else if (ch.a < .75) col = AMBER * 1.2;
     else col = ch.rgb * (light(p, OBJ) * 1.15 + vec3(.10,.10,.13)) + ch.rgb * rl * rim * 1.1;
@@ -203,6 +236,12 @@ void main(){
     col *= mix(1., .75, smoothstep(1., .2, dot(e,e)));
   }
   // volumetrics: window shaft and lamp cone, with drifting dust
+  if (uRoom != 1) {
+    float cg = uCn.w > 0. ? coneG(p) * step(p.y, uCn.y + 60.) / (1. + sq((p.y-uCn.y)/40.)) : 0.;
+    col += AMBER * uCn.w * cg * (.09 + .05*vn(p*.15 - vec2(0., uT*.3)));
+    col += AMBER * uCn.w * cg * motes(p + 37., .6) * .5;
+    col += (uPC[0] + uPC[1]) * motes(p + 91., .4) * .25;
+  } else {
   float s = shaft(p) * step(WIN.w + 1., p.y);
   float fsh = 1. + roomFlash()*2.;
   col += DUSK * s * (.07 + .05*vn(p*.12 + vec2(uT*.25, 0.))) * fsh;
@@ -210,6 +249,12 @@ void main(){
   float cn = cone(p) * step(p.y, 104.) / (1. + sq((p.y-LAMP.y)/50.));
   col += AMBER * uLv.x * cn * (.10 + .06*vn(p*.15 - vec2(0., uT*.3)));
   col += AMBER * uLv.x * cn * motes(p + 37., .6) * .5;
+  if (uSt.w > .5 && p.x > 189. && p.x < 214.) {   // projector beam to the slide
+    float t = (p.x - 189.) / 25., y0 = mix(95., 69., t), y1 = mix(97., 95., t);
+    float b = smoothstep(y0 - 1., y0 + 1., p.y) * smoothstep(y1 + 1., y1 - 1., p.y);
+    col += vec3(1.,.86,.62) * b * (.05 + motes(p + 13., .5) * .4) * uLv.z;
+  }
+  }
   // grade: soft shoulder, lifted navy shadows, vignette
   col = col * (1. + col/5.) / (1. + col);
   col = col * 1.25 + vec3(.010,.014,.030);

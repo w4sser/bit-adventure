@@ -8,17 +8,31 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="theme-color" content="#07090f">
 <link rel="manifest" href="manifest.json">
+<link rel="icon" href="data:,">
 <title>The Quiet · Relay K-4</title>
-<link rel="stylesheet" href="style.css?v=0.2.0">
+<link rel="stylesheet" href="style.css?v=0.3.0">
 </head>
 <body>
-<canvas id="view" aria-label="Radio room of relay K-4"></canvas>
-<div id="title"><span>THE QUIET</span><small>Relay K-4 · Radio room</small></div>
-<div id="say" hidden><canvas id="face" width="64" height="56" aria-hidden="true"></canvas><div class="txt"><b>BIT</b><span id="sayText"></span></div></div>
+<canvas id="view" aria-label="Relay K-4"></canvas>
+<div id="title"><span>THE QUIET</span><small>Relay K-4</small></div>
+<div id="say" hidden><canvas id="face" width="64" height="56" aria-hidden="true"></canvas><div class="txt"><b id="sayName">BIT</b><span id="sayText"></span></div></div>
 <div id="lbl" hidden></div>
+<div id="inv"></div>
+<div id="sel" hidden></div>
+<button id="menuBtn" aria-label="Menu">&#8801;</button>
+<div id="menu" hidden><button class="hint">Ask BIT for a hint</button><button class="restart">Restart</button><button class="close">Back</button></div>
+<div id="panel" hidden></div>
+<div id="fade"></div>
+<div id="end" hidden>
+  <h1>THE QUIET</h1>
+  <p class="q">&ldquo;Hold the line. Someone will answer.&rdquo;</p>
+  <p>Relay K-4 answered. The Encrypted Drive goes home with BIT.<br>BIT can&rsquo;t read it yet. BIT really wants to read it.</p>
+  <p class="meta">Time <span class="time">0:00</span></p>
+  <button class="again">Play again</button>
+</div>
 <div id="fps"></div>
 <div id="rotate">Turn your phone sideways.</div>
 <div id="nogl" hidden>This needs WebGL2. Try a recent Safari, Chrome or Firefox.</div>
-<script type="module" src="src/main.js?v=0.2.0"></script>
+<script type="module" src="src/main.js?v=0.3.0"></script>
 </body>
 </html>
