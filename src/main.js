@@ -1,10 +1,14 @@
 import { W, H, paintScene, HOTSPOTS, clampWalk } from './scene.js';
-import { paintChars, ATLAS_W, ATLAS_H } from './chars.js';
+import { paintChars, paintPortrait, ATLAS_W, ATLAS_H } from './chars.js';
 import { VERT, FRAG } from './shader.js';
 import { LINES } from './lines.js';
 
 const canvas = document.getElementById('view');
 const sayEl = document.getElementById('say');
+const sayText = document.getElementById('sayText');
+const titleEl = document.getElementById('title');
+const faceCv = document.getElementById('face');
+{ const p = paintPortrait(faceCv.width, faceCv.height); faceCv.getContext('2d').putImageData(new ImageData(p.img, p.w, p.h), 0, 0); }
 const lblEl = document.getElementById('lbl');
 const fpsEl = document.getElementById('fps');
 const params = new URLSearchParams(location.search);
@@ -44,7 +48,7 @@ const st = {
   pending: null, say: null, sayUntil: 0, sayShownAt: 0, queue: [], seen: saved.seen || {},
 };
 if (params.has('x')) { st.op.x = st.op.tx = +params.get('x'); st.op.y = st.op.ty = +params.get('y') || 150; }
-st.bit.x = st.op.x + 22; st.bit.y = st.op.y - 46;
+st.bit.x = st.op.x - 27; st.bit.y = st.op.y - 49;
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ lit: st.lit, seen: st.seen })); } catch { /* private mode */ } }
 
 const cur = { lamp: 0, wall: 0, crt: 0, lever: 0 };
@@ -74,6 +78,11 @@ function layout() {
   offX = Math.round((vw - cw) / 2); offY = Math.round((vh - ch) / 2);
   canvas.style.width = cw + 'px'; canvas.style.height = ch + 'px';
   canvas.style.left = offX + 'px'; canvas.style.top = offY + 'px';
+  // dialogue box across the top of the room; the portrait uses a whole number of device pixels per pixel
+  const k = Math.max(1, Math.round(dev / 2));
+  faceCv.style.width = (64 * k / dpr) + 'px'; faceCv.style.height = (56 * k / dpr) + 'px';
+  sayEl.style.left = (offX + 8 * cssScale) + 'px'; sayEl.style.top = (offY + 6 * cssScale) + 'px';
+  sayEl.style.maxWidth = (cw - 16 * cssScale) + 'px';
 }
 window.addEventListener('resize', layout); layout();
 
@@ -85,11 +94,8 @@ function say(key, delay = 0) {
 }
 function showLine(text, now) {
   st.say = text; st.sayShownAt = now; st.sayUntil = now + 2.2 + text.length * 0.055;
-  sayEl.textContent = text; sayEl.hidden = false;
-  const cw = W * cssScale, half = sayEl.offsetWidth / 2 + 4;
-  const cx = Math.max(offX + half, Math.min(offX + cw - half, offX + st.bit.x * cssScale));
-  const gy = Math.max(30, st.bit.y - 14);
-  sayEl.style.left = cx + 'px'; sayEl.style.top = (offY + gy * cssScale) + 'px';
+  sayText.textContent = text; sayEl.hidden = false;
+  titleEl.hidden = true;
 }
 function hideLine() { st.say = null; sayEl.hidden = true; }
 function label(name, gx, gy) {
@@ -114,7 +120,7 @@ canvas.addEventListener('pointerdown', ev => {
   const gx = (ev.clientX - offX) / cssScale, gy = (ev.clientY - offY) / cssScale;
   const now = performance.now() / 1000;
   if (st.say && now - st.sayShownAt > 0.35) { hideLine(); return; }
-  if (Math.abs(gx - st.bit.x) < 12 && Math.abs(gy - st.bit.y) < 12) { label('BIT', st.bit.x, st.bit.y - 14); say('bit'); return; }
+  if (Math.abs(gx - st.bit.x) < 18 && Math.abs(gy - st.bit.y) < 20) { label('BIT', st.bit.x, st.bit.y - 22); say('bit'); return; }
   for (const h of HOTSPOTS) {
     const [x0, y0, x1, y1] = h.rect;
     if (gx >= x0 && gx <= x1 && gy >= y0 && gy <= y1) { label(h.name, (x0 + x1) / 2, y0 - 3); st.pending = h; walkTo(h.at[0], h.at[1]); return; }
@@ -127,7 +133,7 @@ document.addEventListener('keydown', e => { if (e.key === 'l') act(HOTSPOTS[0]);
 const SPEED = 46;
 let last = performance.now() / 1000, fpsN = 0, fpsT = 0;
 const showFps = params.has('fps');
-if (!params.has('quiet')) { say('intro', 1.0); if (!st.lit) say('introDark', 1.2); }
+if (!params.has('quiet')) { say('intro', 3.4); if (!st.lit) say('introDark', 1.0); }
 function frame(ms) {
   const now = ms / 1000, dt = Math.min(0.05, now - last); last = now;
   const op = st.op;
@@ -137,7 +143,7 @@ function frame(ms) {
     else { const s = Math.min(d, SPEED * dt); op.x += dx / d * s; op.y += dy / d * s * 0.8; if (Math.abs(dx) > 0.5) op.face = dx > 0 ? 1 : -1; op.anim += dt * 8; }
   }
   op.frame = op.walk ? 1 + (Math.floor(op.anim) % 4) : 0;
-  const bx = op.x - op.face * 18, by = op.y - 50 + Math.sin(now * 2.1) * 1.6;
+  const bx = op.x - op.face * 27, by = op.y - 49 + Math.sin(now * 2.1) * 1.6;
   st.bit.x += (bx - st.bit.x) * Math.min(1, dt * 2.2); st.bit.y += (by - st.bit.y) * Math.min(1, dt * 2.2);
   if (!st.say && st.queue.length && st.queue[0].at <= now) showLine(st.queue.shift().text, now);
   if (st.say && now > st.sayUntil) hideLine();

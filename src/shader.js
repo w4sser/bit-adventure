@@ -99,7 +99,7 @@ vec3 light(vec2 p, float typ){
   L += AMBER * wall * (smoothstep(16.,0.,abs(p.x-WL1.x)-(p.y-WL1.y)*.35) + smoothstep(16.,0.,abs(p.x-WL2.x)-(p.y-WL2.y)*.35)) * step(WL1.y, p.y) * .25 * (fl ? .4 : 1.) / (1. + sq((p.y-WL1.y)/40.));
   L += CYAN * crt * pl(p, vec2(84.,47.), 24., fl) * .8;
   L += AMBER * uLv.z * pl(p, vec2(84.,70.), 14., fl) * .5;
-  L += FACE * pl(p, uBit.xy, 16., fl) * (.35 + uBit.z);
+  L += FACE * pl(p, uBit.xy, 26., fl) * (.45 + uBit.z);
   L += CORAL * pl(p, vec2(265.,64.), 6., fl) * step(.5, fract(uT*.7)) * .8;
   return L;
 }
@@ -132,20 +132,20 @@ vec3 surf(vec2 p){
   return col;
 }
 
-vec4 chr(vec2 p, out bool face){
-  face = false;
-  vec2 o = p - vec2(uOp.x - 10., uOp.y - 47.);
+// Character atlas lookup. Alpha flags (see chars.js): 255 surface, 230 BIT glass, 200 BIT face, 180 amber, 160 cyan gear.
+vec4 chr(vec2 p){
   vec4 res = vec4(0.);
-  if (o.x >= 0. && o.x < 20. && o.y >= 0. && o.y < 48.) {
-    float lx = uOp.w > 0. ? o.x : 19. - o.x;
-    vec4 c = texelFetch(uChr, ivec2(int(uOp.z)*20 + int(lx), int(o.y)), 0);
-    if (c.a > .5) res = vec4(c.rgb, 1.);
+  vec2 o = p - vec2(uOp.x - 16., uOp.y - 59.);
+  if (o.x >= 0. && o.x < 32. && o.y >= 0. && o.y < 60.) {
+    float lx = uOp.w > 0. ? o.x : 31. - o.x;
+    vec4 c = texelFetch(uChr, ivec2(int(uOp.z)*32 + int(lx), int(o.y)), 0);
+    if (c.a > .5) res = c;
   }
-  vec2 b = p - floor(uBit.xy - vec2(11.,13.));
-  if (b.x >= 0. && b.x < 22. && b.y >= 0. && b.y < 22.) {
-    float bx = uOp.w > 0. ? b.x : 21. - b.x;
-    vec4 c = texelFetch(uChr, ivec2(100 + int(bx), int(b.y)), 0);
-    if (c.a > .5) { res = vec4(c.rgb, c.a); face = c.a < .99; }
+  vec2 b = p - floor(uBit.xy - vec2(18.,19.));
+  if (b.x >= 0. && b.x < 37. && b.y >= 0. && b.y < 41.) {
+    float bx = uOp.w > 0. ? b.x : 36. - b.x;
+    vec4 c = texelFetch(uChr, ivec2(160 + int(bx), int(b.y)), 0);
+    if (c.a > .5) res = c;
   }
   return res;
 }
@@ -168,15 +168,20 @@ void main(){
   vec2 p = vec2(floor(gl_FragCoord.x), 179. - floor(gl_FragCoord.y));
   ivec2 q = ivec2(p);
   float typ = texelFetch(uAlb, q, 0).a;
-  bool face;
-  vec4 ch = chr(p, face);
+  vec4 ch = chr(p);
   vec3 col;
+  // BIT's screen is drawn flat: exact #75CFCC face on dark glass, never graded, dithered or bloomed.
+  if (ch.a > .76 && ch.a < .95) {
+    vec3 g = ch.a > .84 ? ch.rgb * (1. + uBit.z * .9) : FACE;
+    oc = vec4(g, 1.); return;
+  }
   if (ch.a > 0.) {
-    bool f2;
-    vec4 nr = chr(p + vec2(1.,0.), f2), nu = chr(p + vec2(0.,-1.), f2);
-    float rim = (nr.a == 0. ? .7 : 0.) + (nu.a == 0. ? .4 : 0.);
-    vec3 rl = DUSK * (.25 + shaft(p)*.6) * (1. + roomFlash()) + AMBER * uLv.x * cone(p) * .5;
-    col = face ? FACE * (1.15 + uBit.z*.4) : (ch.a < .75 ? AMBER*1.2 : ch.rgb * (light(p, OBJ) * 1.1 + vec3(.06,.06,.09)) + ch.rgb * rl * rim * .9);
+    vec4 nr = chr(p + vec2(1.,0.)), nu = chr(p + vec2(0.,-1.)), nl = chr(p + vec2(-1.,0.));
+    float rim = (nr.a == 0. ? .7 : 0.) + (nu.a == 0. ? .45 : 0.) + (nl.a == 0. ? .25 : 0.);
+    vec3 rl = DUSK * (.25 + shaft(p)*.6) * (1. + roomFlash()) + AMBER * uLv.x * cone(p) * .5 + FACE * .18;
+    if (ch.a < .66) col = vec3(.31,.82,.86) * 1.15;
+    else if (ch.a < .75) col = AMBER * 1.2;
+    else col = ch.rgb * (light(p, OBJ) * 1.15 + vec3(.10,.10,.13)) + ch.rgb * rl * rim * 1.1;
   } else if (abs(typ - PUDDLE) < .05) {
     // standing water catches the dusk: soft sky gradient, wobbling, no hard edges
     float v = clamp((p.y - 143.)/16., 0., 1.);
@@ -192,9 +197,9 @@ void main(){
   }
   // contact shadows under the operator and BIT
   if (typ > .3 && ch.a == 0.) {
-    vec2 d = (p - vec2(uOp.x, uOp.y)) / vec2(8., 2.2);
+    vec2 d = (p - vec2(uOp.x + 1., uOp.y + 1.)) / vec2(10., 2.6);
     col *= mix(1., .45, smoothstep(1., .2, dot(d,d)));
-    vec2 e = (p - vec2(uBit.x, uOp.y - 3.)) / vec2(5., 1.5);
+    vec2 e = (p - vec2(uBit.x, uOp.y - 3.)) / vec2(7., 1.8);
     col *= mix(1., .75, smoothstep(1., .2, dot(e,e)));
   }
   // volumetrics: window shaft and lamp cone, with drifting dust
