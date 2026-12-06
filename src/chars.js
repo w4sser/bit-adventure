@@ -25,27 +25,34 @@ const C = {
   bez: [14, 22, 26], glass: [11, 34, 40], dark: [22, 26, 28], amber: [255, 157, 77],
 };
 
-export function paintChars() {
-  const a = new Uint8Array(ATLAS_W * ATLAS_H * 4);
-  const set = (x, y, c, al = 255) => { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= ATLAS_W || y >= ATLAS_H) return; const i = (y * ATLAS_W + x) * 4; a[i] = c[0]; a[i + 1] = c[1]; a[i + 2] = c[2]; a[i + 3] = al; };
+// sc = render scale: the atlas is ATLAS_W*sc x ATLAS_H*sc; shapes are rasterised per render pixel so edges
+// and form light get finer, single detail dots become sc x sc blocks. sc = 1 is the original game-pixel atlas.
+const mix = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t];
+export function paintChars(sc = 1) {
+  const AW = ATLAS_W * sc, AH = ATLAS_H * sc;
+  const a = new Uint8Array(AW * AH * 4);
+  const setH = (x, y, c, al = 255) => { if (x < 0 || y < 0 || x >= AW || y >= AH) return; const i = (y * AW + x) * 4; a[i] = c[0]; a[i + 1] = c[1]; a[i + 2] = c[2]; a[i + 3] = al; };
+  const set = (x, y, c, al = 255) => { x = Math.round(x) * sc; y = Math.round(y) * sc; for (let j = 0; j < sc; j++) for (let i = 0; i < sc; i++) setH(x + i, y + j, c, al); };
   const inPoly = (pts, x, y) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [xi, yi] = pts[i], [xj, yj] = pts[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
   // filled polygon with baked form light: top/left edge light, right/bottom edge dark
   const poly = (ox, pts, b, l, d, clip) => {
     let x0 = 99, x1 = -99, y0 = 99, y1 = -99;
     for (const [x, y] of pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
-    for (let y = Math.floor(y0); y <= Math.ceil(y1); y++) for (let x = Math.floor(x0); x <= Math.ceil(x1); x++) {
-      const I = (u, v) => inPoly(pts, u + .5, v + .5);
-      if (!I(x, y) || (clip && !clip(x, y))) continue;
+    for (let hy = Math.floor(y0) * sc; hy < (Math.ceil(y1) + 1) * sc; hy++) for (let hx = Math.floor(x0) * sc; hx < (Math.ceil(x1) + 1) * sc; hx++) {
+      const I = (u, v) => inPoly(pts, (u + .5) / sc, (v + .5) / sc);
+      if (!I(hx, hy) || (clip && !clip(Math.floor(hx / sc), hy / sc))) continue;
       let c = b;
-      if (!I(x - 1, y) || !I(x, y - 1)) c = l; else if (!I(x + 1, y) || !I(x, y + 1)) c = d;
-      set(ox + x, y, c);
+      if (!I(hx - 1, hy) || !I(hx, hy - 1)) c = l; else if (!I(hx + 1, hy) || !I(hx, hy + 1)) c = d;
+      else if (sc > 1 && (!I(hx - 2, hy) || !I(hx, hy - 2))) c = mix(b, l, 0.5);
+      setH(ox * sc + hx, hy, c);
     }
   };
   // thick segment
   const seg = (ox, x0, y0, x1, y1, w, c, cl) => {
-    const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 2) + 1;
+    const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 2 * sc) + 1;
     for (let i = 0; i <= n; i++) { const t = i / n, x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t;
-      for (let k = 0; k < w; k++) set(ox + x - (w >> 1) + k, y, k === 0 && cl ? cl : c); }
+      const hx0 = Math.round(ox + x - (w >> 1)) * sc, hy0 = Math.round(y * sc - (sc - 1) / 2);
+      for (let k = 0; k < w * sc; k++) for (let j = 0; j < sc; j++) setH(hx0 + k, hy0 + j, k === 0 && cl ? cl : k === w * sc - 1 && sc > 1 ? mix(c, [0, 0, 0], 0.25) : c); }
   };
 
   // ---------- Operator (OP01): 60 px, three-quarter view facing right, carbine at low ready ----------
@@ -129,9 +136,10 @@ export function paintChars() {
   for (let x = 15; x <= 23; x++) B(x, 38, C.cyan, A.cyan);
   for (let x = 17; x <= 21; x++) B(x, 39, C.cyan, A.cyan);
   for (let y = 7; y <= 32; y++) for (let x = 4; x <= 32; x++) B(x, y, C.bez, A.glass);                   // bezel
-  const fm = faceMask(FACE_W, FACE_THR);
+  const fm = faceMask(FACE_W * sc, FACE_THR);
   for (let y = 0; y < fm.h; y++) for (let x = 0; x < fm.w; x++)
-    B(SCREEN.x + x, SCREEN.y + y, fm.m[y * fm.w + x] ? FACE_RGB : C.glass, fm.m[y * fm.w + x] ? A.face : A.glass);
+    setH((b + SCREEN.x) * sc + x, SCREEN.y * sc + y, fm.m[y * fm.w + x] ? FACE_RGB : C.glass, fm.m[y * fm.w + x] ? A.face : A.glass);
+  if (sc > 1) for (let x = (b + 5) * sc; x < (b + 32) * sc; x++) if (a[(SCREEN.y * sc * AW + x) * 4 + 3] === A.glass) setH(x, SCREEN.y * sc - 1, C.bez, A.glass);
   return a;
 }
 

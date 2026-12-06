@@ -1,4 +1,5 @@
-// One full-screen pass at 320x180. Everything visible is computed here per pixel, per frame.
+// One full-screen pass at 640x360 render pixels (S = 2 per game pixel). Everything visible is computed here per pixel, per frame.
+// p = continuous game-pixel position (smooth light, sky, sea), PF = the game pixel it falls in, Q = render pixel for texture reads.
 export const VERT = `#version 300 es
 void main(){ vec2 p = vec2((gl_VertexID<<1)&2, gl_VertexID&2); gl_Position = vec4(p*2.-1., 0., 1.); }`;
 
@@ -15,6 +16,8 @@ uniform vec4 uPL[5]; uniform vec3 uPC[5];   // generic rooms: point lights (x, y
 uniform vec4 uCn;   // generic rooms: downward lamp cone (x, y, spread, intensity)
 uniform vec4 uSt;   // radio room: needle offset, tuned, tape playing, slide on
 out vec4 oc;
+const float S = 2.;
+ivec2 Q; vec2 PF;
 
 const float BACK=0., OBJ=40./255., FLOOR=85./255., PUDDLE=170./255.;
 const vec4 WIN = vec4(176.,40.,262.,60.);
@@ -60,9 +63,9 @@ vec3 sky(vec2 p){
   float h1 = 2.6*(1.-sq((p.x-198.)/15.)), h2 = 2.2*(1.-sq((p.x-242.)/14.));
   float hm = max(h1, h2);
   if (p.y >= HOR - hm && p.y <= HOR) col = vec3(.24,.21,.34);
-  if (p.x == lh.x && p.y > lh.y && p.y < HOR - 1.) col = vec3(.30,.27,.40);
-  if (abs(p.x-244.)<=1. && p.y>=HOR-5. && p.y<=HOR-3. && !(p.x==245. && p.y==HOR-3.)) col = vec3(.28,.25,.38);
-  if (p.x==244. && p.y==HOR-2.) col = vec3(.26,.23,.36);
+  if (abs(p.x - lh.x) < .5 && p.y > lh.y && p.y < HOR - 1.) col = vec3(.30,.27,.40) * (p.x < lh.x ? 1.15 : .9);
+  if (abs(PF.x-244.)<=1. && PF.y>=HOR-5. && PF.y<=HOR-3. && !(PF.x==245. && PF.y==HOR-3.)) col = vec3(.28,.25,.38);
+  if (PF.x==244. && PF.y==HOR-2.) col = vec3(.26,.23,.36);
   // lighthouse lamp + beam
   float dx = (p.x-lh.x)*sign(s);
   if (dx > 0. && abs(p.y-lh.y) < .55 + dx*.05) col += vec3(1.,.93,.80) * abs(s) * .55 * exp(-dx*.022);
@@ -85,7 +88,7 @@ vec3 coastSky(vec2 p){
     float cl = vn(vec2(p.x*.03 + uT*.03, p.y*.18)) * vn(vec2(p.x*.08 - uT*.015, p.y*.4));
     col = mix(col, col*vec3(.78,.76,.90), smoothstep(.28,.5,cl)*smoothstep(.85, .4, k));
     // a few early stars, high in the sky
-    if (k < .45 && h21(floor(p)) > .996) col += vec3(.85,.88,1.) * (.4 + .6*h21(p+9.));
+    if (k < .45 && h21(vec2(Q)) > .9985) col += vec3(.85,.88,1.) * (.4 + .6*h21(p+9.));
   } else {
     float k = (p.y-HORC)/(180.-HORC);
     col = mix(vec3(.32,.30,.48), vec3(.11,.13,.22), smoothstep(0.,1.,k));
@@ -160,7 +163,7 @@ vec3 light(vec2 p, float typ){
 }
 
 vec3 surf(vec2 p){
-  ivec2 q = ivec2(p);
+  ivec2 q = Q;
   vec4 al = texelFetch(uAlb, q, 0);
   if (al.a > .9) return uRoom == 3 ? coastSky(p) : sky(p);
   vec4 em = texelFetch(uEmi, q, 0);
@@ -175,10 +178,10 @@ vec3 surf(vec2 p){
   }
   // fuse box lever (state-dependent, drawn here so the scene buffer stays static)
   float lv = mix(85., 71., uLv.w);
-  if (p.x >= 53. && p.x <= 54. && p.y >= min(lv,78.) && p.y <= max(lv,78.)) alb = vec3(.62,.66,.68) * (p.x==53.?1.15:.8);
-  if (p.x >= 52. && p.x <= 55. && abs(p.y-lv) <= 1.) alb = vec3(.75,.22,.18);
+  if (p.x >= 52.75 && p.x <= 54.25 && p.y >= min(lv,78.) && p.y <= max(lv,78.)) alb = vec3(.62,.66,.68) * (p.x < 53.?1.25:p.x < 53.5?1.05:.8);
+  if (p.x >= 51.75 && p.x <= 55.25 && abs(p.y-lv) <= 1.1) alb = vec3(.75,.22,.18) * (p.y < lv - .6 ? 1.3 : p.y > lv + .6 ? .7 : 1.);
   // dial needle
-  if (p.x == floor(DIAL.x + uSt.x + (uSt.y > .5 ? 0. : sin(uT*.4)*1.2)) && p.y >= DIAL.y && p.y <= DIAL.w) { alb = vec3(.55,.12,.10); em.a = 0.; }
+  if (abs(p.x - (DIAL.x + uSt.x + (uSt.y > .5 ? 0. : sin(uT*.4)*1.2))) < .26 && p.y >= DIAL.y - .25 && p.y <= DIAL.w + .25) { alb = vec3(.55,.12,.10); em.a = 0.; }
   if (uSt.z > .5) {   // tape running: reel spokes turn
     for (int i = 0; i < 2; i++) {
       vec2 c = i == 0 ? vec2(126.,85.) : vec2(143.,85.);
@@ -203,18 +206,19 @@ vec3 surf(vec2 p){
 }
 
 // Character atlas lookup. Alpha flags (see chars.js): 255 surface, 230 BIT glass, 200 BIT face, 180 amber, 160 cyan gear.
-vec4 chr(vec2 p){
+// h = render pixel; the atlas is painted at S x as well.
+vec4 chr(vec2 h){
   vec4 res = vec4(0.);
-  vec2 o = p - vec2(uOp.x - 16., uOp.y - 59.);
-  if (o.x >= 0. && o.x < 32. && o.y >= 0. && o.y < 60.) {
-    float lx = uOp.w > 0. ? o.x : 31. - o.x;
-    vec4 c = texelFetch(uChr, ivec2(int(uOp.z)*32 + int(lx), int(o.y)), 0);
+  vec2 o = h - floor((uOp.xy - vec2(16., 59.)) * S + .5);
+  if (o.x >= 0. && o.x < 32.*S && o.y >= 0. && o.y < 60.*S) {
+    float lx = uOp.w > 0. ? o.x : 32.*S - 1. - o.x;
+    vec4 c = texelFetch(uChr, ivec2(int(uOp.z)*int(32.*S) + int(lx), int(o.y)), 0);
     if (c.a > .5) res = c;
   }
-  vec2 b = p - floor(uBit.xy - vec2(18.,19.));
-  if (b.x >= 0. && b.x < 37. && b.y >= 0. && b.y < 41.) {
-    float bx = uOp.w > 0. ? b.x : 36. - b.x;
-    vec4 c = texelFetch(uChr, ivec2(160 + int(bx), int(b.y)), 0);
+  vec2 b = h - floor((uBit.xy - vec2(18.,19.)) * S + .5);
+  if (b.x >= 0. && b.x < 37.*S && b.y >= 0. && b.y < 41.*S) {
+    float bx = uOp.w > 0. ? b.x : 37.*S - 1. - b.x;
+    vec4 c = texelFetch(uChr, ivec2(int(160.*S) + int(bx), int(b.y)), 0);
     if (c.a > .5) res = c;
   }
   return res;
@@ -225,7 +229,7 @@ float motes(vec2 p, float sp){
   vec2 c = floor(q/5.), f = q - c*5.;
   float h = h21(c);
   vec2 pp = vec2(h21(c+3.1), h21(c+7.7))*5.;
-  return step(.90, h) * step(length(f-pp), .8) * (.3 + .7*sin(uT*2.5 + h*40.));
+  return step(.90, h) * smoothstep(.62, .3, length(f-pp)) * max(0., .3 + .7*sin(uT*2.5 + h*40.));
 }
 
 float bayer(ivec2 q){
@@ -235,10 +239,12 @@ float bayer(ivec2 q){
 }
 
 void main(){
-  vec2 p = vec2(floor(gl_FragCoord.x), 179. - floor(gl_FragCoord.y));
-  ivec2 q = ivec2(p);
+  vec2 hp = vec2(floor(gl_FragCoord.x), 180.*S - 1. - floor(gl_FragCoord.y));
+  Q = ivec2(hp); PF = floor(hp / S);
+  vec2 p = (hp + .5) / S - .5;
+  ivec2 q = Q;
   float typ = texelFetch(uAlb, q, 0).a;
-  vec4 ch = chr(p);
+  vec4 ch = chr(hp);
   vec3 col;
   // BIT's screen is drawn flat: exact #75CFCC face on dark glass, never graded, dithered or bloomed.
   if (ch.a > .76 && ch.a < .95) {
@@ -246,8 +252,8 @@ void main(){
     oc = vec4(g, 1.); return;
   }
   if (ch.a > 0.) {
-    vec4 nr = chr(p + vec2(1.,0.)), nu = chr(p + vec2(0.,-1.)), nl = chr(p + vec2(-1.,0.));
-    float rim = (nr.a == 0. ? .7 : 0.) + (nu.a == 0. ? .45 : 0.) + (nl.a == 0. ? .25 : 0.);
+    vec4 nr = chr(hp + vec2(1.,0.)), nu = chr(hp + vec2(0.,-1.)), nl = chr(hp + vec2(-1.,0.)), nr2 = chr(hp + vec2(2.,0.));
+    float rim = (nr.a == 0. ? .7 : nr2.a == 0. ? .3 : 0.) + (nu.a == 0. ? .45 : 0.) + (nl.a == 0. ? .25 : 0.);
     vec3 rl = uRoom == 1 ? DUSK * (.25 + shaft(p)*.6) * (1. + roomFlash()) + AMBER * uLv.x * cone(p) * .5 + FACE * .18
              : uRoom == 3 ? DUSK * (.35 + roomFlash()*.5) + AMBER * pl(p, vec2(40.,108.), 48., false) * 1.2 + FACE * .18
                          : vec3(.22,.22,.34) + AMBER * uCn.w * coneG(p) * .5 + FACE * .18 + uPC[0] * pl(p, uPL[0].xy, uPL[0].z, false) * 1.5;
@@ -294,6 +300,8 @@ void main(){
     col += vec3(1.,.86,.62) * b * (.05 + motes(p + 13., .5) * .4) * uLv.z;
   }
   }
+  // depth haze: walls and ceiling sit behind a thin layer of lit, dusty air
+  if (uRoom != 3 && abs(typ - BACK) < .05 && ch.a == 0.) col = mix(col, (uRoom == 1 ? DUSK*.32 + AMBER*uLv.x*.10 : vec3(.16,.15,.22) + AMBER*uCn.w*.08), .10);
   // grade: soft shoulder, lifted navy shadows, vignette
   col = col * (1. + col/5.) / (1. + col);
   col = col * 1.25 + vec3(.010,.014,.030);

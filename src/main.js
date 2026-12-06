@@ -1,5 +1,5 @@
 // The Quiet: shell around the puzzle logic. WebGL2 draws the room; small HTML layers carry text, inventory and panels.
-import { W, H } from './scene.js';
+import { W, H, S, RW, RH } from './scene.js';
 import { ROOMS, clampWalk, ARRIVE, START, roomLights } from './rooms.js';
 import { paintChars, ATLAS_W, ATLAS_H } from './chars.js';
 import { VERT, FRAG } from './shader.js';
@@ -14,7 +14,7 @@ const params = new URLSearchParams(location.search);
 const SAVE_KEY = 'bitadv.k4.v2';
 
 // ---------------- WebGL ----------------
-canvas.width = W; canvas.height = H;
+canvas.width = RW; canvas.height = RH;
 const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false, preserveDrawingBuffer: params.has('shot') });
 if (!gl) { $('nogl').hidden = false; throw new Error('WebGL2 unavailable'); }
 function compile(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
@@ -23,7 +23,7 @@ gl.attachShader(prog, compile(gl.VERTEX_SHADER, VERT)); gl.attachShader(prog, co
 if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
 gl.useProgram(prog);
 gl.bindVertexArray(gl.createVertexArray());
-gl.viewport(0, 0, W, H);
+gl.viewport(0, 0, RW, RH);
 function tex(unit, w, h, data, name) {
   const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
@@ -32,8 +32,8 @@ function tex(unit, w, h, data, name) {
   gl.uniform1i(gl.getUniformLocation(prog, name), unit);
   return t;
 }
-const texAlb = tex(0, W, H, new Uint8Array(W * H * 4), 'uAlb'), texEmi = tex(1, W, H, new Uint8Array(W * H * 4), 'uEmi');
-tex(2, ATLAS_W, ATLAS_H, paintChars(), 'uChr');
+const texAlb = tex(0, RW, RH, new Uint8Array(RW * RH * 4), 'uAlb'), texEmi = tex(1, RW, RH, new Uint8Array(RW * RH * 4), 'uEmi');
+tex(2, ATLAS_W * S, ATLAS_H * S, paintChars(S), 'uChr');
 const U = {};
 for (const n of ['uT', 'uLv', 'uOp', 'uBit', 'uRoom', 'uPL', 'uPC', 'uCn', 'uSt']) U[n] = gl.getUniformLocation(prog, n);
 const PL = new Float32Array(20), PC = new Float32Array(15), CN = new Float32Array(4);
@@ -69,8 +69,8 @@ function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ s, op: {
 let hotspots = [];
 function paintRoom() {
   const { alb, emi } = ROOMS[s.room].paint(G.paintState(s));
-  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, texAlb); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, alb);
-  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, texEmi); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, emi);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, texAlb); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, RW, RH, gl.RGBA, gl.UNSIGNED_BYTE, alb);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, texEmi); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, RW, RH, gl.RGBA, gl.UNSIGNED_BYTE, emi);
 }
 function loadRoom() {
   hotspots = ROOMS[s.room].hotspots;
@@ -99,7 +99,8 @@ function updateLights(now) {
 let cssScale = 2, offX = 0, offY = 0, cw = 640, ch = 360;
 function layout() {
   const dpr = window.devicePixelRatio || 1, vw = window.innerWidth, vh = window.innerHeight;
-  const dev = Math.max(1, Math.floor(Math.min(vw * dpr / W, vh * dpr / H)));
+  // Integer device pixels per render pixel when the screen allows it; below 1x, scale down smoothly.
+  const fit = Math.min(vw * dpr / RW, vh * dpr / RH), devR = fit >= 1 ? Math.floor(fit) : fit, dev = devR * S;
   cssScale = dev / dpr; cw = W * cssScale; ch = H * cssScale;
   offX = Math.round((vw - cw) / 2); offY = Math.round((vh - ch) / 2);
   Object.assign(canvas.style, { width: cw + 'px', height: ch + 'px', left: offX + 'px', top: offY + 'px' });
@@ -233,6 +234,7 @@ menuEl.querySelector('.restart').addEventListener('click', e => {
   restart();
 });
 menuEl.querySelector('.close').addEventListener('click', () => { menuEl.hidden = true; });
+menuEl.querySelector('.ver').addEventListener('click', () => save());   // same save key: the other version picks up where you are
 function restart() { try { localStorage.removeItem(SAVE_KEY); } catch { /* ignore */ } location.replace(location.pathname); }
 function showEnd() {
   rt.ended = true; save();
@@ -268,8 +270,8 @@ function frame(ms) {
   updateLights(now);
   gl.uniform1f(U.uT, now);
   gl.uniform4f(U.uLv, cur.lamp, cur.wall, cur.crt, rt.lever);
-  gl.uniform4f(U.uOp, Math.round(op.x), Math.round(op.y), op.frame, op.face);
-  gl.uniform4f(U.uBit, Math.round(rt.bit.x), Math.round(rt.bit.y), rt.line && sayEl.className === 'v-bit' ? 0.25 + 0.15 * Math.sin(now * 9) : 0, 0);
+  gl.uniform4f(U.uOp, Math.round(op.x * S) / S, Math.round(op.y * S) / S, op.frame, op.face);
+  gl.uniform4f(U.uBit, Math.round(rt.bit.x * S) / S, Math.round(rt.bit.y * S) / S, rt.line && sayEl.className === 'v-bit' ? 0.25 + 0.15 * Math.sin(now * 9) : 0, 0);
   gl.uniform4f(U.uSt, (s.f.freq - 200) * 0.3, s.f.tuned ? 1 : 0, rt.tape ? 1 : 0, s.f.lampIn && s.f.power ? 1 : 0);
   if (s.room !== 'radio') {
     roomLights(s.room, s.f, now, PL, PC, CN);
