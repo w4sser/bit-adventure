@@ -56,6 +56,7 @@ const rt = {
   litAt: -100, lever: 0, leverFail: -10, tape: false, fading: false, ended: false,
 };
 if (savedOp && !params.has('room') && !params.has('lit')) { rt.op.x = savedOp.x; rt.op.y = savedOp.y; }
+else if (s.room === 'coast') { rt.op.x = 132; rt.op.y = 156; rt.op.face = 1; }
 else if (s.room !== 'ante' || params.has('lit')) { rt.op.x = 150; rt.op.y = 150; }
 if (params.has('x')) { rt.op.x = +params.get('x'); rt.op.y = +params.get('y') || 150; }
 rt.op.tx = rt.op.x; rt.op.ty = rt.op.y;
@@ -73,7 +74,7 @@ function paintRoom() {
 }
 function loadRoom() {
   hotspots = ROOMS[s.room].hotspots;
-  gl.uniform1i(U.uRoom, s.room === 'ante' ? 0 : s.room === 'radio' ? 1 : 2);
+  gl.uniform1i(U.uRoom, s.room === 'ante' ? 0 : s.room === 'radio' ? 1 : s.room === 'coast' ? 3 : 2);
   paintRoom();
 }
 
@@ -151,6 +152,8 @@ function pump(now) {
     if (e.ui === 'radio') { openTuner(); return; }
     if (e.ui === 'dial') { openDial(); return; }
     if (e.ui === 'morse') { openMorse(); return; }
+    if (e.hatch) { s.f.hatchOpen = true; paintRoom(); }
+    if (e.exit) { goCoast(); return; }
     if (e.end) { showEnd(); return; }
   }
 }
@@ -182,7 +185,17 @@ function arrive(p) {
   if (p.item) { const it = p.item; s.sel = null; renderInv(); play(G.use(s, it, h.id)); }
   else play(G.tap(s, h.id));
 }
+function goCoast() {
+  rt.fading = true; fadeEl.classList.add('on');
+  setTimeout(() => {
+    s.room = 'coast'; s.visited.coast = true; loadRoom();
+    rt.op.x = rt.op.tx = 132; rt.op.y = rt.op.ty = 156; rt.op.walk = false; rt.op.face = 1;
+    rt.bit.x = rt.op.x - 27; rt.bit.y = rt.op.y - 49;
+    fadeEl.classList.remove('on'); setTimeout(() => { rt.fading = false; }, 250);
+  }, 400);
+}
 function goRoom(to) {
+
   const from = s.room; rt.fading = true; fadeEl.classList.add('on');
   setTimeout(() => {
     const ev = G.enterRoom(s, to); loadRoom();
@@ -233,6 +246,7 @@ endEl.querySelector('.again').addEventListener('click', restart);
 const SPEED = 46;
 let last = performance.now() / 1000, fpsN = 0, fpsT = 0, saveT = 0;
 const showFps = params.has('fps');
+if (!showFps) fpsEl.hidden = true;
 loadRoom(); renderInv();
 if (s.f.ended || (s.f.drive && G.goal(s) === 'end')) { /* finished game: show the card again */ setTimeout(showEnd, 300); }
 else if (!params.has('quiet')) {

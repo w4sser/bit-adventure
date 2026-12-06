@@ -10,7 +10,7 @@ uniform float uT;
 uniform vec4 uLv;   // lamp cone, wall lamps, crt/dial, lever(0..1)
 uniform vec4 uOp;   // feet x, feet y, frame, facing
 uniform vec4 uBit;  // centre x, centre y, glow, tilt(unused)
-uniform int uRoom;  // 0 entry, 1 radio room, 2 guard room
+uniform int uRoom;  // 0 entry, 1 radio room, 2 guard room, 3 coast
 uniform vec4 uPL[5]; uniform vec3 uPC[5];   // generic rooms: point lights (x, y, radius) and colour*intensity
 uniform vec4 uCn;   // generic rooms: downward lamp cone (x, y, spread, intensity)
 uniform vec4 uSt;   // radio room: needle offset, tuned, tape playing, slide on
@@ -71,6 +71,44 @@ vec3 sky(vec2 p){
   return col;
 }
 
+// Full-frame dusk sea for the exit shore (horizon lower than the radio-room window).
+vec3 coastSky(vec2 p){
+  const float HORC = 102.;
+  float a = beamAng(), s = sin(a), c = cos(a);
+  vec2 lh = vec2(236., HORC-22.);
+  vec3 col;
+  if (p.y < HORC) {
+    float k = p.y / HORC;
+    col = mix(vec3(.07,.09,.18), vec3(.28,.24,.42), smoothstep(.0,.62,k));
+    col = mix(col, vec3(.72,.54,.62), smoothstep(.72,.96,k));
+    col = mix(col, PEACH*.85, smoothstep(.90,1.,k));
+    float cl = vn(vec2(p.x*.03 + uT*.03, p.y*.18)) * vn(vec2(p.x*.08 - uT*.015, p.y*.4));
+    col = mix(col, col*vec3(.78,.76,.90), smoothstep(.28,.5,cl)*smoothstep(.85, .4, k));
+    // a few early stars, high in the sky
+    if (k < .45 && h21(floor(p)) > .996) col += vec3(.85,.88,1.) * (.4 + .6*h21(p+9.));
+  } else {
+    float k = (p.y-HORC)/(180.-HORC);
+    col = mix(vec3(.32,.30,.48), vec3(.11,.13,.22), smoothstep(0.,1.,k));
+    float sh = sin(p.x*.5 + uT*1.3 + p.y*2.8) * vn(vec2(p.x*.08 + uT*.25, p.y*.5));
+    col = mix(col, PEACH*.85, step(.45, sh) * (1.-k) * .7);
+    col = mix(col, vec3(.55,.48,.58), (1.-k)*(.12 + .1*vn(vec2(p.x*.2, uT*.15))));
+    float rb = abs(s) * exp(-abs(p.x-lh.x)*.012) * step(0., (p.x-lh.x)*sign(s));
+    col += vec3(.45,.40,.28) * rb * (1.-k) * step(.5, h21(vec2(floor(p.x*.4), p.y+floor(uT*5.))));
+  }
+  // nearer skerry, mid island with the lighthouse, far right rock
+  float h1 = 4.2*(1.-sq((p.x-188.)/18.)), h2 = 6.5*(1.-sq((p.x-236.)/16.)), h3 = 3.2*(1.-sq((p.x-278.)/12.));
+  float hm = max(h1, max(h2, h3));
+  if (p.y >= HORC - hm && p.y <= HORC) col = vec3(.18,.17,.28);
+  // lighthouse tower
+  if (abs(p.x-lh.x) <= 1. && p.y > lh.y && p.y < HORC - 1.) col = vec3(.28,.26,.36);
+  if (abs(p.x-lh.x) <= 2. && p.y >= lh.y && p.y <= lh.y+2.) col = vec3(.32,.30,.40);
+  float dx = (p.x-lh.x)*sign(s);
+  if (dx > 0. && abs(p.y-lh.y) < .7 + dx*.04) col += vec3(1.,.93,.80) * abs(s) * .7 * exp(-dx*.016);
+  if (distance(p, lh) < 1.2) col = mix(col, vec3(1.,.95,.85), .45 + .55*max(c,0.));
+  if (distance(p, lh) < 5.) col += vec3(1.,.9,.7)*roomFlash()*.85;
+  return col;
+}
+
 // Window light falls down-left through the room as a skewed shaft.
 float shaft(vec2 p){
   float t = (p.y-WIN.y)/(174.-WIN.y);
@@ -124,7 +162,7 @@ vec3 light(vec2 p, float typ){
 vec3 surf(vec2 p){
   ivec2 q = ivec2(p);
   vec4 al = texelFetch(uAlb, q, 0);
-  if (al.a > .9) return sky(p);
+  if (al.a > .9) return uRoom == 3 ? coastSky(p) : sky(p);
   vec4 em = texelFetch(uEmi, q, 0);
   vec3 alb = al.rgb;
   if (uRoom != 1) {
@@ -211,6 +249,7 @@ void main(){
     vec4 nr = chr(p + vec2(1.,0.)), nu = chr(p + vec2(0.,-1.)), nl = chr(p + vec2(-1.,0.));
     float rim = (nr.a == 0. ? .7 : 0.) + (nu.a == 0. ? .45 : 0.) + (nl.a == 0. ? .25 : 0.);
     vec3 rl = uRoom == 1 ? DUSK * (.25 + shaft(p)*.6) * (1. + roomFlash()) + AMBER * uLv.x * cone(p) * .5 + FACE * .18
+             : uRoom == 3 ? DUSK * (.35 + roomFlash()*.5) + AMBER * pl(p, vec2(40.,108.), 48., false) * 1.2 + FACE * .18
                          : vec3(.22,.22,.34) + AMBER * uCn.w * coneG(p) * .5 + FACE * .18 + uPC[0] * pl(p, uPL[0].xy, uPL[0].z, false) * 1.5;
     if (ch.a < .66) col = vec3(.31,.82,.86) * 1.15;
     else if (ch.a < .75) col = AMBER * 1.2;

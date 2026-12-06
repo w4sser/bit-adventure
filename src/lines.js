@@ -3,6 +3,7 @@
 export const LINES = {
   // entry
   introAnte: ['Relay K-4. The door sealed itself behind us. Polite of it.'],
+  introStay: ['Stay close. We\'ll find another way out.'],
   introAnte2: ['There is a carrier on the air. Faint. Mid-sentence.'],
   introAnte3: ['The radio room is through there. It will want power.'],
   blastDoor: ['The way we came in. It closed behind us, as doors here like to.', 'Sealed. We are not going back that way. We were not going to anyway.'],
@@ -35,7 +36,8 @@ export const LINES = {
   reelIn: ['Two reels. Now it is a tape deck and not a sculpture.'],
   tapeNoPower: ['No power, no playback.'],
   tapeNoCarrier: ['The deck plays through the rack. The rack is listening to static.'],
-  tapeAfter: ['She filed the evacuation. I filed the ceiling tiles. We both stayed longer than instructed.'],
+  tapeAfter: ['I remember this voice. At least, I think I do.'],
+  tapeVoice: ['I know that voice. I wish I knew why.'],
   tapeAgain: ['Extension twenty-four. The phone is in the guard room.'],
   projector: ['A slide projector, aimed at the wall. The lamp is dead. Very nineteen-eighties of it.'],
   lampInDark: ['Lamp in. It will light when the room does.'],
@@ -51,6 +53,7 @@ export const LINES = {
   cabinetEmpty: ['Empty shelves. Whatever was kept here, we have it now.'],
   window: ['The water is still going about its business. Good for the water.', 'The lighthouse still turns. Nobody told it.'],
   chart: ['The islands, drawn by hand. Somebody meant to come back.'],
+  hydro: ['Hydrophone stations, inked along the coast. One trace was added later, in a different hand.'],
   stencilRadio: ['RADIO ROOM. In case anyone wondered what the radios were for.'],
   // guard room
   introGuard: ['The guard room. Everything here was put away properly, except the phone.'],
@@ -58,7 +61,8 @@ export const LINES = {
   handsetOn: ['On the hook. As it should be.'],
   phoneBusy: ['Off the hook. Nothing gets through a line that is already busy.'],
   wrongNumber: ['It rang somewhere empty.', 'Wrong extension. Somewhere a desk is ringing for nobody.'],
-  harborAfter: ['A slide and a Morse key. Both in the radio room. Of course they are.'],
+  harborAfter: ['Someone answered. I had almost forgotten what that feels like.'],
+  harborHint: ['A slide and a Morse key. Both in the radio room. Of course they are.'],
   ext: ['EXT 24, stencilled under the phone. Nobody here trusted memory.'],
   intercom: ['HARBOR. Coast watch intercom. It talks when it is called, not before.'],
   log: ["Duty log. Last entry: 'Holding.' Then nothing. Then us."],
@@ -75,6 +79,9 @@ export const LINES = {
   // ending
   ending1: ['Mid-sentence, and now the rest.'],
   ending2: ['We answered. Late, but we answered.'],
+  hatchOpen: ['A service hatch just gave. The station has decided we can leave.'],
+  leaving: ['I\'m glad you brought me.'],
+  hatchOut: ['Still open. We are not going back in tonight.'],
 };
 
 // Voiced lines from the other speakers (shown with their own portrait and colour).
@@ -91,7 +98,7 @@ export const VOICE = {
   harborStandby: ['Harbor standing by. Key the letters.'],
   relayTuned: ['CARRIER LOCKED 247 \u00b7 RECORDING INCOMPLETE \u00b7 SEE DUTY LOG'],
   relayOpen: ['AUTH ACCEPTED \u00b7 CABINET RELEASED'],
-  relayEnd: ['REBIRTH-7, THIS IS PROTOCOL. HOLD THE LINE. SOMEONE WILL ANSWER.'],
+  relayEnd: ['\u2014HOLD THE LINE. SOMEONE WILL ANSWER.'],
 };
 
 // Hints by goal: first a nudge, then the answer. Given after two misses on the current step, or when you tap BIT.
