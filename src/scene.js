@@ -228,6 +228,23 @@ export function paintRadio(st = {}) {
   for (let i = 0; i < 70; i++) { const a = i / 70 * Math.PI * 2; set(193 + Math.cos(a) * 5 + Math.sin(a * 3) * 1.5, 77 + Math.sin(a) * 3, PAL.teal, T.OBJ, 0.9); }
   for (let i = 0; i < 40; i++) { const a = i / 40 * Math.PI * 2; set(202 + Math.cos(a) * 3, 83 + Math.sin(a) * 2, PAL.teal, T.OBJ, 0.9); }
   set(191, 76, PAL.coral, T.OBJ); set(200, 72, PAL.warn, T.OBJ); set(200, 71, PAL.coral, T.OBJ, 1.2);
+  // Older hydrophone-network chart, pinned beside the island map. Examinable, not a puzzle.
+  rect(157, 67, 181, 86, [214, 198, 158], T.OBJ, grain(0.65, 0.14));
+  rect(157, 67, 181, 67, [196, 178, 130], T.OBJ);
+  rect(165, 65, 169, 67, [200, 180, 90], T.OBJ);   // tape
+  // faded coastline
+  for (let i = 0; i < 22; i++) set(160 + i, 74 + Math.round(Math.sin(i * 0.7) * 1.4 + (i > 12 ? 1 : 0)), PAL.navy, T.OBJ, 0.85);
+  // hydrophone stations in the 'water', linked by a faint net
+  const hs = [[162, 79], [167, 81], [171, 78], [175, 82], [178, 80]];
+  for (let i = 0; i < hs.length - 1; i++) {
+    const [ax, ay] = hs[i], [bx, by] = hs[i + 1], n = 5;
+    for (let t = 0; t <= n; t++) set(ax + Math.round((bx - ax) * t / n), ay + Math.round((by - ay) * t / n), [90, 110, 130], T.OBJ, 0.7);
+  }
+  for (const [x, y] of hs) { set(x, y, PAL.teal, T.OBJ, 1.2); set(x + 1, y, PAL.teal, T.OBJ, 0.8); }
+  set(171, 78, PAL.navy, T.OBJ, 1.3); set(172, 78, PAL.navy, T.OBJ, 1.0);  // K-4 among them
+  // a later trace, different ink, that does not follow the net
+  for (let i = 0; i < 8; i++) set(163 + i, 83 + Math.round(Math.sin(i * 1.4) * 1.6), PAL.tape, T.OBJ, 1.0);
+  set(170, 84, PAL.coral, T.OBJ, 1.1);
   text('K-4', 143, 40, PAL.cream, T.BACK, 2, 0.06);
   text('RADIO', 144, 53, PAL.cream, T.BACK, 1, 0.03);
   text('ROOM', 146, 60, PAL.cream, T.BACK, 1, 0.03);
@@ -289,6 +306,19 @@ export function paintRadio(st = {}) {
   for (let y = -8; y <= 8; y++) for (let x = -32; x <= 32; x++) {
     const d = (x * x) / 1000 + (y * y) / 42 + (vnoise(x * 0.15 + 3, y * 0.5) - 0.5) * 0.55;
     if (d < 1) { set(208 + x, 151 + y, PAL.floorDk, T.PUDDLE, 0.8); glow(208 + x, 151 + y, 3, Math.round(255 * Math.min(1, (1 - d) * 2.5))); }
+  }
+  // Service hatch in the floor (opens after the drive is taken). Closed it is just a steel plate.
+  if (st.hatchOpen) {
+    rect(44, 136, 72, 150, PAL.black, T.OBJ, () => 1.4);
+    for (let y = 138; y <= 148; y += 3) rect(48, y, 68, y, PAL.steelDk, T.OBJ, () => 0.9);  // ladder
+    for (let y = 136; y <= 150; y++) for (let x = 44; x <= 72; x++) if (y === 136 || y === 150 || x === 44 || x === 72) set(x, y, PAL.steelLt, T.OBJ, 1.1);
+    // door flipped open
+    box(74, 136, 86, 150, PAL.steel, T.OBJ, 0.08);
+    for (let y = 137; y <= 149; y++) for (let x = 45; x <= 71; x++) glow(x, y, 1, Math.round(80 + (y - 137) * 8));
+  } else {
+    box(44, 136, 72, 150, PAL.steelDk, T.FLOOR, 0.08);
+    rect(44, 136, 72, 136, PAL.steelLt, T.FLOOR, () => 1.1);
+    rect(56, 141, 60, 145, PAL.steel, T.FLOOR, () => 0.9); // handle
   }
   // Floor drain grate and a loose cable run in the foreground.
   for (let y = 164; y <= 168; y++) for (let x = 150; x <= 164; x++) set(x, y, (x + y) % 2 ? PAL.black : PAL.steelDk, T.FLOOR, y === 164 ? 1.4 : 1);

@@ -93,6 +93,7 @@ canvas { image-rendering: pixelated; image-rendering: crisp-edges; }
 #end .meta { color: #8aa; font-size: 11px; letter-spacing: .15em; margin-top: 8px; }
 #end .again { margin-top: 14px; background: #142029; border: 2px solid #75CFCC; padding: 10px 18px; color: #75CFCC; font-weight: 700; }
 
+#fps[hidden] { display: none; }
 #fps { position: absolute; right: 6px; bottom: 4px; color: #75CFCC; font: 10px monospace; opacity: .7; pointer-events: none; }
 #rotate, #nogl { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; color: #F2E9D6; font: 14px monospace; background: #07090f; text-align: center; padding: 20px; z-index: 20; }
 #nogl:not([hidden]) { display: flex; }

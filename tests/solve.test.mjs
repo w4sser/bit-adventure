@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as G from '../src/game.js';
+import { LINES, VOICE, HINTS } from '../src/lines.js';
 import { ROOMS, clampWalk } from '../src/rooms.js';
 
 const go = (s, room) => G.enterRoom(s, room);
@@ -34,9 +35,16 @@ test('the whole five-puzzle chain can be solved from the start', () => {
   G.key(s, G.decodeMorse(['...', '.', '.-']));
   assert.equal(s.f.cabinetOpen, true);
   const end = G.tap(s, 'cabinet');
-  assert.ok(end.some(e => e.end)); assert.ok(s.inv.includes('drive'));
+  assert.ok(end.some(e => e.exit)); assert.ok(end.some(e => e.end)); assert.ok(s.inv.includes('drive'));
   assert.equal(G.goal(s), 'end');
+  const texts = say(end).join(' ');
+  assert.match(texts, /glad you brought me/i);
+  assert.match(texts, /Hold the line/i);
+  assert.doesNotMatch(texts, /REBIRTH-7|PROTOCOL/);
 });
+
+
+
 
 test('two misses on the current step earn a hint, nudge before answer', () => {
   const s = G.newState(); go(s, 'ante');
@@ -64,4 +72,28 @@ test('every hotspot answers and every walk target is walkable', () => {
     const ev = G.tap(G.newState(), h.id);
     assert.ok(ev.length > 0, `${room}/${h.id} answers`);
   }
+});
+
+test('canon: Harbor stays undefined, BIT memory is unreliable, no new callsigns', () => {
+  const s = G.newState(); go(s, 'ante');
+  s.f.benchFuse = 'radio'; s.f.power = true; s.f.tuned = true; s.f.reelIn = true;
+  const tape = say(G.tap(s, 'tape'));
+  assert.ok(tape.some(t => /I remember this voice/i.test(t)));
+  assert.ok(tape.some(t => /I wish I knew why/i.test(t)));
+  assert.ok(!tape.some(t => /ceiling tiles/i.test(t)));
+  s.f.hung = true;
+  const harb = say(G.dial(s, '24'));
+  assert.ok(harb.some(t => /Someone answered/i.test(t)));
+  const all = [...Object.values(LINES), ...Object.values(VOICE), ...Object.values(HINTS)].flat();
+  for (const t of all) {
+    assert.ok(!/REBIRTH-7/i.test(t), t);
+    assert.ok(!/\bTHIS IS PROTOCOL\b|\bPROTOCOL\./i.test(t), t);
+  }
+});
+
+test('the hydrophone chart answers and is not a puzzle step', () => {
+  const s = G.newState(); go(s, 'radio');
+  const ev = G.tap(s, 'hydro');
+  assert.match(say(ev)[0], /hydrophone/i);
+  assert.equal(G.goal(s), 'fuse');
 });

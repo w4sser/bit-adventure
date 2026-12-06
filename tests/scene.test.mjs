@@ -16,11 +16,14 @@ test('embrasure is marked as sky so the shader draws the sea', () => {
   const i = ((WIN.y0 + 5) * W + WIN.x0 + 10) * 4;
   assert.equal(alb[i + 3], T.SKY);
 });
-test('only the radio room has sky', () => {
+test('only the radio room and the exit shore have sky', () => {
   for (const id of ['ante', 'guard']) {
     const { alb } = ROOMS[id].paint({});
     for (let i = 3; i < alb.length; i += 4) assert.notEqual(alb[i], T.SKY, id);
   }
+  const { alb } = ROOMS.coast.paint({});
+  let n = 0; for (let i = 3; i < alb.length; i += 4) if (alb[i] === T.SKY) n++;
+  assert.ok(n > 1000, 'coast has a sky');
 });
 test('the slide appears only with the lamp in and the power on', () => {
   const sum = st => { const { emi } = paintRadio(st); let n = 0; for (let y = 69; y < 96; y++) for (let x = 214; x < 245; x++) n += emi[(y * W + x) * 4 + 3]; return n; };
@@ -32,4 +35,5 @@ test('state shows in the pixels: fuse moved, receiver hung up, cabinet open', ()
   assert.ok(diff(ROOMS.ante.paint, { benchFuse: 'bench' }, { benchFuse: 'radio' }) > 20);
   assert.ok(diff(ROOMS.guard.paint, { hung: false }, { hung: true }) > 20);
   assert.ok(diff(paintRadio, { cabinetOpen: false }, { cabinetOpen: true }) > 200);
+  assert.ok(diff(paintRadio, { hatchOpen: false }, { hatchOpen: true }) > 20);
 });

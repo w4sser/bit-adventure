@@ -11,7 +11,7 @@ export function newState() {
   return {
     v: 2, room: 'ante', inv: [], seen: {}, miss: {}, hinted: {}, playMs: 0, visited: {},
     f: { benchFuse: 'bench', lampTaken: false, lampIn: false, spoolTaken: false, reelIn: false, power: false, freq: 212, tuned: false,
-      tapeHeard: false, hung: false, harbor: false, morse: false, cabinetOpen: false, drive: false, ended: false },
+      tapeHeard: false, hung: false, harbor: false, morse: false, cabinetOpen: false, drive: false, hatchOpen: false, ended: false },
   };
 }
 
@@ -34,7 +34,7 @@ export function goal(s) {
 export function paintState(s) {
   const f = s.f;
   return { benchFuse: f.benchFuse, lampTaken: f.lampTaken, spoolTaken: f.spoolTaken, power: f.power, reel: f.reelIn, lamp: f.lampIn,
-    slide: f.lampIn && f.power, cabinetOpen: f.cabinetOpen, drive: f.drive, hung: f.hung, harbor: f.harbor };
+    slide: f.lampIn && f.power, cabinetOpen: f.cabinetOpen, drive: f.drive, hung: f.hung, harbor: f.harbor, hatchOpen: f.hatchOpen };
 }
 
 function pick(s, key) {
@@ -68,7 +68,7 @@ export function enterRoom(s, room) {
   const ev = [{ go: room }];
   if (!s.visited[room]) {
     s.visited[room] = true;
-    if (room === 'ante') ev.push(bit(s, 'introAnte'), bit(s, 'introAnte2'), bit(s, 'introAnte3'));
+    if (room === 'ante') ev.push(bit(s, 'introAnte'), bit(s, 'introStay'), bit(s, 'introAnte2'), bit(s, 'introAnte3'));
     if (room === 'radio') ev.push(bit(s, 'introRadio'));
     if (room === 'guard') ev.push(bit(s, 'introGuard'));
   }
@@ -97,8 +97,8 @@ export function tap(s, id) {
     case 'spool':
       if (!f.spoolTaken) { f.spoolTaken = true; return [take(s, 'reel'), { repaint: true }, bit(s, 'spool')]; }
       return [bit(s, 'spoolGone')];
-    case 'pegboard': case 'stencilAnte': case 'blastDoor': case 'clip': case 'window': case 'chart': case 'stencilRadio':
-    case 'ext': case 'log': case 'keys': case 'locker': case 'bunk':
+    case 'pegboard': case 'stencilAnte': case 'blastDoor': case 'clip': case 'window': case 'chart': case 'hydro': case 'stencilRadio':
+    case 'ext': case 'log': case 'keys': case 'locker': case 'bunk': case 'hatchOut':
       return [bit(s, id)];
     // ---- radio room ----
     case 'main':
@@ -119,7 +119,7 @@ export function tap(s, id) {
       if (!f.tuned) return miss(s, [], 'tapeNoCarrier');
       if (f.tapeHeard) return [bit(s, 'tapeAgain')];
       f.tapeHeard = true;
-      return [{ tape: true }, ...VOICE.duty.map(t => voice('duty', t)), { tape: false }, bit(s, 'tapeAfter')];
+      return [{ tape: true }, ...VOICE.duty.map(t => voice('duty', t)), { tape: false }, bit(s, 'tapeAfter'), bit(s, 'tapeVoice')];
     case 'projector':
       if (!f.lampIn) {
         if (has(s, 'lamp')) { f.lampIn = true; return [drop(s, 'lamp'), { repaint: true }, bit(s, f.power ? 'lampIn' : 'lampInDark')]; }
@@ -150,9 +150,9 @@ export function tap(s, id) {
 }
 
 function takeDrive(s) {
-  s.f.drive = true;
-  return [take(s, 'drive'), { repaint: true }, bit(s, 'drive'), { wait: 0.6 }, voice('relay', VOICE.relayEnd[0]),
-    bit(s, 'ending1'), bit(s, 'ending2'), { end: true }];
+  s.f.drive = true; s.f.hatchOpen = true;
+  return [take(s, 'drive'), { repaint: true }, bit(s, 'drive'), bit(s, 'takeHome'), { wait: 0.5 }, voice('relay', VOICE.relayEnd[0]),
+    bit(s, 'ending1'), bit(s, 'ending2'), bit(s, 'hatchOpen'), { hatch: true }, { wait: 0.8 }, { exit: true }, bit(s, 'leaving'), { end: true }];
 }
 
 // Use a selected inventory item on a hotspot.
@@ -178,7 +178,7 @@ export function closeTuner(s) { return s.f.tuned ? [] : miss(s, [], 'tuneMiss');
 export function dial(s, number) {
   if (!s.f.hung) return miss(s, [], 'phoneBusy');
   if (s.f.harbor) return [voice('harbor', VOICE.harborStandby[0])];
-  if (number === EXT) { s.f.harbor = true; return [{ repaint: true }, ...VOICE.harbor.map(t => voice('harbor', t)), bit(s, 'harborAfter')]; }
+  if (number === EXT) { s.f.harbor = true; return [{ repaint: true }, ...VOICE.harbor.map(t => voice('harbor', t)), bit(s, 'harborAfter'), bit(s, 'harborHint')]; }
   return miss(s, [], 'wrongNumber');
 }
 

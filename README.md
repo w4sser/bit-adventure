@@ -13,6 +13,8 @@ BIT also offers one after two misses on the same step. Progress autosaves to loc
 Puzzle chain: fuse (entry) → main breaker + receiver to 247 (radio) → tape reel → rotary phone, ext 24 (guard room)
 → projector lamp + Morse key (radio). Every clue is in the rooms.
 
+A service hatch leads out to the shore when the Encrypted Drive is taken. The hydrophone chart in the radio room is only a look, not a puzzle.
+
 Debug: `?fresh` ignores the save, `?lit=1` / `?lit=0` start in the radio room powered or dark, `?room=ante|radio|guard`,
 `?fps` shows the frame rate, `?quiet` skips intro lines, `?x=..&y=..` places the Operator. Key `h` asks for a hint.
 

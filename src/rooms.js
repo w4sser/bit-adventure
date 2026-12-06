@@ -195,6 +195,78 @@ export function paintGuard(st = {}) {
   return { alb, emi };
 }
 
+// ---------------- Coast (exit) ----------------
+// After the drive is taken, a service hatch leads out onto the shore, looking toward the lighthouse.
+export function paintCoast() {
+  const k = makeKit();
+  const { set, glow, rect, box, text, grain } = k;
+  const HOR = 102, SHORE = 128;
+  // Sky and sea are shader-drawn (T.SKY) down to the shoreline, so the water stays visible.
+  rect(0, 0, W - 1, SHORE, PAL.black, T.SKY);
+  // Wet sand/granite band, then the shore they stand on.
+  for (let x = 0; x < W; x++) {
+    const edge = SHORE + Math.round(Math.sin(x * 0.11) * 2 + (hash(x, 9) - 0.5) * 2);
+    for (let y = edge - 2; y < edge + 3; y++) set(x, y, [120, 126, 140], T.FLOOR, 1.05 + (hash(x, y) - 0.5) * 0.15); // foam / wet
+    for (let y = edge + 3; y < H; y++) {
+      const c = hash(x, y) > 0.88 ? [96, 94, 100] : [72, 74, 84];
+      let kk = 0.75 + (y - edge) * 0.004 + (hash(x * 3, y) - 0.5) * 0.12;
+      if ((x + y) % 17 === 0) kk *= 0.85;
+      set(x, y, c, T.FLOOR, kk * grain(0.45, 0.1)(x, y));
+    }
+  }
+  // K-4 bunker: a low concrete mass, not a house. Service hatch open at grade.
+  for (let y = 72; y < 148; y++) for (let x = 0; x < 96; x++) {
+    if (x > 84 && y < 80 + (x - 84)) continue;
+    const band = (y - 72) % 12 === 0, seam = x === 40 || x === 68;
+    const c = y <= 74 || band || seam ? PAL.concrete : PAL.concreteDk;
+    let kk = 0.7 + (x < 8 ? 0.2 : 0) - x * 0.0015;
+    if (hash(x, y) > 0.97) kk *= 1.25;
+    if (y <= 74) kk = 1.15;
+    set(x, y, c, T.OBJ, kk * grain(0.4, 0.1)(x, y));
+  }
+  box(0, 142, 96, 152, PAL.concrete, T.OBJ, 0.12);
+  // parapet and a vent pipe, so it reads as a military roof, not a gable
+  rect(0, 70, 88, 73, PAL.concrete, T.OBJ, (x, y) => y === 70 ? 1.2 : 0.8);
+  for (let y = 54; y <= 70; y++) set(18, y, PAL.steelDk, T.OBJ, 1.1);
+  for (let a = 0; a < 12; a++) set(18 + Math.round(Math.cos(a / 12 * 6.28) * 2), 54 + Math.round(Math.sin(a / 12 * 6.28)), PAL.steel, T.OBJ, 1.0);
+  // narrow embrasure, dark
+  rect(8, 92, 24, 96, PAL.black, T.OBJ, () => 1.4);
+  rect(7, 91, 25, 97, PAL.steelDk, T.OBJ, (x, y) => (x === 7 || x === 25 || y === 91 || y === 97) ? 1.15 : 0);
+  text('K-4', 8, 78, PAL.cream, T.OBJ, 1, 0.04);
+  // Service hatch: a dark cavity with a steel frame. Glow stays on the sill, not in the opening
+  // (filling the opening with amber made it look like a wooden front door).
+  rect(36, 108, 64, 144, PAL.steelLt, T.OBJ, (x, y) => (x <= 38 || x >= 62 || y <= 110 || y >= 142) ? 1.2 : 0.35);
+  rect(39, 111, 61, 141, [8, 8, 12], T.OBJ, (x, y) => 1.6 - (y - 111) * 0.008);
+  for (const y of [118, 128, 138]) { set(44, y, PAL.steelDk, T.OBJ, 1.0); rect(45, y, 55, y, PAL.steel, T.OBJ, () => 0.75); }
+  // Heavy hatch lid, swung to the right, still clearly steel.
+  box(68, 114, 84, 142, PAL.steel, T.OBJ, 0.1);
+  rect(70, 116, 82, 140, PAL.steelDk, T.OBJ, (x, y) => (x === 70 || y === 116) ? 1.15 : 0.75);
+  for (let a = 0; a < 16; a++) set(76 + Math.round(Math.cos(a / 16 * 6.28) * 3), 128 + Math.round(Math.sin(a / 16 * 6.28) * 3), PAL.steelLt, T.OBJ, 1.1);
+  set(76, 128, PAL.steelDk, T.OBJ);
+  // Warm spill on the ground only.
+  for (let y = 144; y <= 160; y++) for (let x = 32; x <= 74; x++) {
+    const d = Math.hypot((x - 50) / 20, (y - 148) / 8);
+    if (d < 1) glow(x, y, 1, Math.round(230 * (1 - d)));
+  }
+
+  // Pines: a cluster behind the bunker and one on the right shore.
+  const pine = (cx, base, h) => {
+    for (let y = base; y > base - h; y--) {
+      const t = (base - y) / h;
+      const hw = y > base - 7 ? 1 : Math.max(2, Math.round((1 - t) * 7 + (hash(cx, y) - 0.5) * 2));
+      for (let x = -hw; x <= hw; x++) set(cx + x, y, [22, 28, 32], T.OBJ, x < 0 ? 1.15 : 0.75);
+    }
+    for (let y = base; y < base + 7 && y < H; y++) set(cx, y, [28, 24, 22], T.OBJ, 1.0);
+  };
+  pine(14, 66, 32); pine(4, 74, 22); pine(300, 140, 26); pine(312, 144, 18);
+  // Foreground boulder, right.
+  for (let y = 152; y < H; y++) for (let x = 262; x < W; x++) {
+    const dx = (x - 294) / 28, dy = (y - 170) / 16;
+    if (dx * dx + dy * dy < 1) set(x, y, [64, 66, 74], T.OBJ, (dx < 0 ? 1.2 : 0.7) * grain(0.5, 0.12)(x, y));
+  }
+  return k;
+}
+
 // ---------------- Room table ----------------
 // Hotspots in game pixels; `at` is the walk target (feet). Earlier entries win where rects overlap.
 // `big` backdrops let a tap on BIT through. Exits carry `to`. `fg` limits the walk area around foreground props.
@@ -225,6 +297,7 @@ export const ROOMS = {
       { id: 'clip', name: 'clipboard', rect: [109, 42, 123, 63], at: [118, 134] },
       { id: 'tape', name: 'tape deck', rect: [114, 74, 156, 99], at: [134, 134] },
       { id: 'projector', name: 'slide projector', rect: [168, 88, 191, 128], at: [178, 136] },
+      { id: 'hydro', name: 'hydrophone chart', rect: [156, 64, 183, 88], at: [168, 134] },
       { id: 'chart', name: 'chart', rect: [192, 67, 208, 89], at: [198, 134] },
       { id: 'slide', name: 'wall', rect: [210, 67, 248, 97], at: [200, 140], face: 1 },
       { id: 'morseKey', name: 'Morse key', rect: [236, 76, 280, 108], at: [258, 136] },
@@ -249,6 +322,13 @@ export const ROOMS = {
       EXIT_L,
     ],
   },
+  coast: {
+    name: 'Shore', paint: paintCoast, fg: { loY: 200, lo: 16, hiY: 200, hi: 304 },
+    hotspots: [
+      { id: 'hatchOut', name: 'service hatch', rect: [36, 104, 86, 148], at: [80, 148] },
+      { id: 'window', name: 'the sea', rect: [90, 20, 310, 110], at: [160, 152], big: true },
+    ],
+  },
 };
 for (const r of Object.values(ROOMS)) for (const h of r.hotspots) if (h.face === undefined) {
   const cx = (h.rect[0] + h.rect[2]) / 2; h.face = h.door ? h.door : cx >= h.at[0] ? 1 : -1;
@@ -256,6 +336,7 @@ for (const r of Object.values(ROOMS)) for (const h of r.hotspots) if (h.face ===
 
 // Walkable floor for a room: in front of the furniture, inside the side walls, clear of the foreground props.
 export function clampWalk(room, x, y) {
+  if (room === 'coast') return [Math.max(50, Math.min(250, x)), Math.max(148, Math.min(168, y))];
   const fg = ROOMS[room].fg;
   y = Math.max(130, Math.min(172, y));
   const lo = Math.max(leftEdge(y) + 8, y > fg.loY ? fg.lo : 10), hi = Math.min(rightEdge(y) - 8, y > fg.hiY ? fg.hi : 306);
@@ -263,7 +344,7 @@ export function clampWalk(room, x, y) {
 }
 
 // Where you arrive when you come in through a door.
-export const ARRIVE = { ante: { radio: [292, 140] }, radio: { ante: [28, 140], guard: [292, 140] }, guard: { radio: [28, 140] } };
+export const ARRIVE = { ante: { radio: [292, 140] }, radio: { ante: [28, 140], guard: [292, 140] }, guard: { radio: [28, 140] }, coast: { radio: [120, 156] } };
 export const START = { room: 'ante', at: [70, 150] };
 
 // Room lights for the generic shader path, written into preallocated arrays (called every frame, allocates nothing):
@@ -281,5 +362,9 @@ export function roomLights(room, f, t, PL, PC, CN) {
     add(270, 46, 46, 0.9 * e, 0.32 * e, 0.26 * e);
     if (f.power) { add(116, 44, 80, 0.9, 0.56, 0.27); add(148, 92, 30, 0.8, 0.5, 0.25); add(16, 104, 46, 0.45, 0.4, 0.32); CN[0] = 116; CN[1] = 44; CN[2] = 0.5; CN[3] = 0.9; }
     if (f.harbor) add(186, 85, 12, 0.2, 0.7, 0.4);
+  } else if (room === 'coast') {
+    add(40, 108, 48, 0.85, 0.48, 0.22);           // hatch spill
+    add(200, 30, 140, 0.22, 0.24, 0.38);          // night sky fill
+    add(236, 84, 90, 0.55, 0.42, 0.28);           // lighthouse direction
   }
 }
