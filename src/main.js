@@ -34,8 +34,10 @@ function tex(unit, w, h, data, name) {
 }
 const texAlb = tex(0, RW, RH, new Uint8Array(RW * RH * 4), 'uAlb'), texEmi = tex(1, RW, RH, new Uint8Array(RW * RH * 4), 'uEmi');
 tex(2, ATLAS_W * S, ATLAS_H * S, paintChars(S), 'uChr');
+const texNrm = tex(3, RW, RH, new Uint8Array(RW * RH * 4), 'uNrm');
 const U = {};
-for (const n of ['uT', 'uLv', 'uOp', 'uBit', 'uRoom', 'uPL', 'uPC', 'uCn', 'uSt']) U[n] = gl.getUniformLocation(prog, n);
+for (const n of ['uT', 'uLv', 'uOp', 'uBit', 'uRoom', 'uPL', 'uPC', 'uCn', 'uSt', 'uView']) U[n] = gl.getUniformLocation(prog, n);
+gl.uniform1i(U.uView, { light: 1, normal: 2 }[params.get('view')] || 0);   // ?view=light|normal: debug views
 const PL = new Float32Array(20), PC = new Float32Array(15), CN = new Float32Array(4);
 
 // ---------------- state ----------------
@@ -68,9 +70,10 @@ function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ s, op: {
 // ---------------- rooms ----------------
 let hotspots = [];
 function paintRoom() {
-  const { alb, emi } = ROOMS[s.room].paint(G.paintState(s));
+  const { alb, emi, nrm } = ROOMS[s.room].paint(G.paintState(s));
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, texAlb); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, RW, RH, gl.RGBA, gl.UNSIGNED_BYTE, alb);
   gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, texEmi); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, RW, RH, gl.RGBA, gl.UNSIGNED_BYTE, emi);
+  gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, texNrm); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, RW, RH, gl.RGBA, gl.UNSIGNED_BYTE, nrm);
 }
 function loadRoom() {
   hotspots = ROOMS[s.room].hotspots;

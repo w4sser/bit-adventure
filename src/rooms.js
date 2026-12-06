@@ -1,7 +1,7 @@
 // The three rooms of relay K-4: entry (antechamber), radio room (hub) and guard room, plus the shore.
 // Every room shares the camera and the shell; each is painted from the puzzle state into albedo/emission buffers
 // at render resolution (S x the game grid), then weathered.
-import { W, H, S, RW, T, PAL, VP, WALL, makeKit, paintShell, doorway, paintRadio, leftEdge, rightEdge, weather, PIPE_DRIPS, crate, hash, vnoise, extinguisher, warnSign, wallClock, shelf, calendar, junction, debris } from './scene.js';
+import { N, domeN, bandN, W, H, S, RW, T, PAL, VP, WALL, makeKit, paintShell, doorway, paintRadio, leftEdge, rightEdge, weather, PIPE_DRIPS, crate, hash, vnoise, extinguisher, warnSign, wallClock, shelf, calendar, junction, debris } from './scene.js';
 import { drawText } from './font.js';
 
 // Caged wall lamp; ch = emission channel when lit (1 amber, 2 emergency red).
@@ -19,7 +19,7 @@ function shade(k, cx, y0, y1, c, w0 = 2, slope = 1, bulb = null) {
   k.fill(cx - 12, y0, cx + 12, y1, (x, y) => {
     const hw = w0 + (y - y0) * slope + 0.5, dx = x + 0.5 / S - (cx + 0.5);
     if (Math.abs(dx) > hw) return null;
-    return [c, T.OBJ, (0.72 + 0.6 * Math.max(0, 1 - Math.abs(dx / hw + 0.4))) * (y >= y1 + 0.5 ? 0.55 : 1)];
+    const u = dx / hw; return [c, T.OBJ, y >= y1 + 0.5 ? 0.7 : 1, y >= y1 + 0.5 ? N.DOWN : [u * 0.75, -0.42, Math.sqrt(Math.max(0.05, 1 - u * u * 0.56 - 0.18))]];
   });
 }
 // Perspective quad helper for the left side wall (mirrors the doorway geometry).
@@ -41,12 +41,12 @@ export function paintAnte(st = {}) {
       const frame = xr < 290 || xr >= 312 || y < top || y > bot - 1;
       if (frame) px(hx, hy, ((Math.floor(x) + Math.floor(y)) >> 1) & 1 ? PAL.warn : PAL.black, T.OBJ, 0.7);
       else {
-        let kk = 0.85 + (xr - 290) * 0.012;
+        let kk = 0.95;
         const band = (y - top) % 14;
         if (band < 1 / S) kk *= 0.6; else if (band < 2 / S) kk *= 1.2;          // plate seams
         if (band > 1.5 && band < 2.5 && Math.abs(((xr - 290) % 5.5) - 2.7) < 0.5) kk *= 1.4;  // rivet row
         if (hash(hx, hy) > 0.985) kk *= 1.3;
-        px(hx, hy, PAL.steel, T.OBJ, kk * gd(x, y));
+        px(hx, hy, PAL.steel, T.OBJ, kk * gd(x, y), band < 1 / S ? N.DOWN : band < 2 / S ? N.UP : N.LWALL);
       }
     }
   }
@@ -138,11 +138,11 @@ export function paintAnte(st = {}) {
   drawText('K4', 8, 160, (x, y) => set(x, y, PAL.olive, T.OBJ, 0.9));
   fill(290, 138, W - 1, H - 1, (x, y) => {                                                              // oil drum
     const dx = (x + 0.25 - 306) / 16; if (dx * dx > 1) return null;
-    let kk = 0.55 + 0.8 * Math.max(0, 1 - Math.abs(dx + 0.35) * 1.3); const r = (y - 138) % 11;
-    if (r < 0.5) kk *= 1.6; else if (r < 1) kk *= 0.7;
-    if (y < 138.5) kk = 1.8;
-    if (fbmLite(x * 0.4, y * 0.3) > 0.68) return [PAL.rust, T.OBJ, kk * 0.9];
-    return [[52, 64, 70], T.OBJ, kk * grain(0.5, 0.12)(x, y)];
+    let kk = 1, n = bandN((dx + 1) / 2, true); const r = (y - 138) % 11;
+    if (r < 0.5) n = N.UP; else if (r < 1) n = N.DOWN;          // rolling hoops
+    if (y < 139) n = N.UP;
+    if (fbmLite(x * 0.4, y * 0.3) > 0.68) return [PAL.rust, T.OBJ, 0.9, n];
+    return [[52, 64, 70], T.OBJ, kk * grain(0.5, 0.12)(x, y), n];
   });
   // Clutter: extinguisher, hazard sign, junction box, a shelf of supplies over the pegboard, floor litter.
   extinguisher(k, 160, 100);
@@ -151,7 +151,7 @@ export function paintAnte(st = {}) {
   shelf(k, 200, 262, 44, [[203, 5, 5, [120, 104, 60], 'can'], [210, 5, 4, [90, 100, 80], 'can'], [222, 9, 4, [86, 96, 64], 'helmet'], [236, 3, 6, [70, 60, 96], ''], [239, 3, 6, [120, 56, 48], ''], [242, 3, 6, [60, 84, 70], ''], [252, 6, 3, [150, 140, 120], 'can']]);
   debris(k, 50, 130, 286, 172, 50, 5);
   weather(k, { drips: PIPE_DRIPS });
-  return { alb, emi };
+  return k;
 }
 const fbmLite = (x, y) => vnoise(x, y) * 0.65 + vnoise(x * 2.3 + 5, y * 2.3 + 1) * 0.35;
 
@@ -233,7 +233,7 @@ export function paintGuard(st = {}) {
   extinguisher(k, 40, 98);
   debris(k, 50, 130, 280, 170, 38, 9);
   weather(k, { drips: PIPE_DRIPS });
-  return { alb, emi };
+  return k;
 }
 
 // ---------------- Coast (exit) ----------------
@@ -256,7 +256,8 @@ export function paintCoast() {
     let kk = 0.72 + (y - e) * 0.003 + (sl - 0.5) * 0.28 + (hash(x, y) - 0.5) * 0.08;
     if (jt < 0.006) kk *= 0.72; else if (jt < 0.012) kk *= 1.1;
     const c = vnoise(x * 0.5, y * 0.9) > 0.8 ? [104, 98, 102] : vnoise(x * 0.07, y * 0.2 + 5) > 0.7 ? [86, 80, 82] : [72, 74, 84];
-    return [c, T.FLOOR, kk * gs(x, y)];
+    const sx = Math.floor(x / 22 + vnoise(y * 0.05, 1) * 2), sy = Math.floor(y / 9);
+    return [c, T.FLOOR, kk * gs(x, y), jt < 0.012 ? N.FLOOR : [N.FLOOR[0] + (hash(sx, sy) - 0.5) * 0.4, N.FLOOR[1] + (hash(sy, sx) - 0.5) * 0.3, N.FLOOR[2]]];
   });
   // K-4 bunker: a low concrete mass, not a house. Service hatch open at grade.
   const gb = grain(0.4, 0.1);
@@ -300,13 +301,13 @@ export function paintCoast() {
   const pine = (cx, base, h) => {
     fill(cx - 10, base - h - 1, cx + 10, Math.min(H - 1, base + 7), (x, y) => {
       const dx = x + 0.25 - cx;
-      if (y >= base) return Math.abs(dx) < 0.75 ? [[28, 24, 22], T.OBJ, dx < 0 ? 1.15 : 0.8] : null;   // trunk
+      if (y >= base) return Math.abs(dx) < 0.75 ? [[28, 24, 22], T.OBJ, 1, dx < 0 ? N.LEFT : N.RIGHT] : null;   // trunk
       const t = (base - y) / h; if (t > 1) return null;
       const tier = (t * 7) % 1;                                                                           // branch tiers droop
       const hw = (1 - t) * 7.5 * (0.55 + 0.45 * tier) + (vnoise(x * 1.7, y * 1.3) - 0.5) * 2.2 + (y > base - 6 ? -3 : 0);
       if (Math.abs(dx) > Math.max(hw, 0.6)) return null;
-      const lit = dx < 0 ? 1.18 : 0.72, needle = 0.85 + hash(x * 2, y * 2) * 0.3;
-      return [[22, 30, 32], T.OBJ, lit * needle * (tier < 0.18 ? 0.75 : 1)];
+      const needle = 0.9 + hash(Math.floor(x), Math.floor(y * 2)) * 0.2;
+      return [[22, 30, 32], T.OBJ, needle * (tier < 0.18 ? 0.8 : 1), tier < 0.18 ? N.DOWN : domeN(Math.max(-1, Math.min(1, dx / Math.max(hw, 1))) * 0.9, -0.3)];
     });
   };
   pine(14, 66, 32); pine(4, 74, 22); pine(30, 72, 18); pine(300, 140, 26); pine(312, 144, 18);
@@ -314,9 +315,9 @@ export function paintCoast() {
   fill(262, 150, W - 1, H - 1, (x, y) => {
     const dx = (x - 294) / 28, dy = (y - 170) / 16 + (vnoise(x * 0.2, 3) - 0.5) * 0.15;
     if (dx * dx + dy * dy >= 1) return null;
-    let kk = 0.6 + 0.75 * Math.max(0, 1 - Math.hypot(dx + 0.45, dy + 0.55) * 0.9);
-    if (fbmLite(x * 0.3, y * 0.3) > 0.66) return [[96, 104, 70], T.OBJ, kk];
-    return [[64, 66, 74], T.OBJ, kk * grain(0.5, 0.12)(x, y)];
+    const n = domeN(dx, dy);
+    if (fbmLite(x * 0.3, y * 0.3) > 0.66) return [[96, 104, 70], T.OBJ, 1, n];
+    return [[64, 66, 74], T.OBJ, grain(0.5, 0.12)(x, y), n];
   });
   // Heather and dry grass along the foreground edge (as on the title art).
   const tuft = (cx, cy, hgt, heather) => {

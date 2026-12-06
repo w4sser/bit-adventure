@@ -6,7 +6,8 @@ void main(){ vec2 p = vec2((gl_VertexID<<1)&2, gl_VertexID&2); gl_Position = vec
 export const FRAG = `#version 300 es
 precision highp float;
 precision highp int;
-uniform sampler2D uAlb, uEmi, uChr;
+uniform sampler2D uAlb, uEmi, uChr, uNrm;
+uniform int uView;  // 0 final, 1 light only (flat grey albedo), 2 normals
 uniform float uT;
 uniform vec4 uLv;   // lamp cone, wall lamps, crt/dial, lever(0..1)
 uniform vec4 uOp;   // feet x, feet y, frame, facing
@@ -18,6 +19,7 @@ uniform vec4 uSt;   // radio room: needle offset, tuned, tape playing, slide on
 out vec4 oc;
 const float S = 2.;
 ivec2 Q; vec2 PF;
+vec3 NR = vec3(0.,0.,1.); float AO = 1.;   // this px's surface normal and open-ness (from uNrm)
 
 const float BACK=0., OBJ=40./255., FLOOR=85./255., PUDDLE=170./255.;
 const vec4 WIN = vec4(176.,40.,262.,60.);
@@ -124,6 +126,13 @@ float cone(vec2 p){
   return smoothstep(hw, hw*.5, abs(p.x-LAMP.x)) * smoothstep(LAMP.y, LAMP.y+3., p.y);
 }
 float pl(vec2 p, vec2 l, float r, bool fl){ vec2 d = p-l; if (fl) d.y *= 2.4; float a = 1./(1.+dot(d,d)/(r*r)); return a*a; }
+// Light is computed from the form: Lambert against the lamp's real direction (lamps hang hz game px in front of the wall).
+float lam(vec2 p, vec2 l, float hz){ vec3 d = normalize(vec3(l - p, hz)); return .3 + .75*max(dot(NR, d), 0.); }
+float pn(vec2 p, vec2 l, float r, bool fl){ return pl(p, l, r, fl) * lam(p, l, 12.); }
+const vec3 WIN_DIR = vec3(.29,-.92,-.25);   // toward the embrasure: up and slightly back
+float lamDir(vec3 d){ return .3 + .7*max(dot(NR, normalize(d)), 0.); }
+float key(){ return 1. - .3*(1. - AO); }    // occlusion dims the key a little,
+float fill(){ return 1. - .65*(1. - AO); }  // the fill a lot
 float crtFlick(){ return .9 + .06*sin(uT*47.) + .04*sin(uT*13.) - .25*step(.985, h21(vec2(floor(uT*14.), 3.))); }
 
 float coneG(vec2 p){
@@ -132,34 +141,36 @@ float coneG(vec2 p){
 }
 vec3 lightG(vec2 p, float typ){
   bool fl = typ > .3 && typ < .8;
-  vec3 L = vec3(.12,.13,.21);
-  for (int i = 0; i < 5; i++) L += uPC[i] * pl(p, uPL[i].xy, max(uPL[i].z, 1.), fl);
-  if (uCn.w > 0.) L += AMBER * uCn.w * coneG(p) / (1. + sq((p.y-uCn.y)/60.)) * (fl ? 1.6 : .8);
-  L += FACE * pl(p, uBit.xy, 26., fl) * (.45 + uBit.z);
-  return L;
+  vec3 L = vec3(.12,.13,.21) * fill() * (.7 + .3*lamDir(vec3(0.,-1.,.6)));
+  vec3 K = vec3(0.);
+  for (int i = 0; i < 5; i++) K += uPC[i] * pn(p, uPL[i].xy, max(uPL[i].z, 1.), fl);
+  if (uCn.w > 0.) K += AMBER * uCn.w * coneG(p) / (1. + sq((p.y-uCn.y)/60.)) * (fl ? 1.6 : .8) * lam(p, uCn.xy, 4.) * 1.25;
+  K += FACE * pn(p, uBit.xy, 26., fl) * (.45 + uBit.z);
+  return L + K * key();
 }
 vec3 light(vec2 p, float typ){
   if (uRoom != 1) return lightG(p, typ);
   bool fl = typ > .3 && typ < .8;
   float lamp = uLv.x, wall = uLv.y, crt = uLv.z * crtFlick();
-  vec3 L = vec3(.15,.16,.25) + AMBER*.10*wall + AMBER*.05*lamp;
+  vec3 L = (vec3(.15,.16,.25) + AMBER*.10*wall + AMBER*.05*lamp) * fill() * (.7 + .3*lamDir(vec3(0.,-1.,.6)));
   float fsh = 1. + roomFlash()*1.4;
-  float sh = shaft(p);
-  if (p.y < 18.) L += AMBER * lamp * pl(p, vec2(136.,8.), 70., false) * .5 + AMBER * wall * .12;
-  if (fl) L += DUSK * sh * .95 * smoothstep(122.,140.,p.y) * fsh;
-  else if (typ > .1) L += DUSK * sh * .38 * fsh;
-  L += DUSK * pl(p, vec2(219.,50.), 36., fl) * .55 * fsh * (typ > .1 ? .6 : 1.);
+  float sh = shaft(p) * lamDir(WIN_DIR) * 1.35;
+  vec3 K = vec3(0.);
+  if (p.y < 18.) K += AMBER * lamp * pl(p, vec2(136.,8.), 70., false) * .5 + AMBER * wall * .12;
+  if (fl) K += DUSK * sh * .95 * smoothstep(122.,140.,p.y) * fsh;
+  else if (typ > .1) K += DUSK * sh * .38 * fsh;
+  K += DUSK * pn(p, vec2(219.,50.), 36., fl) * .55 * fsh * (typ > .1 ? .6 : 1.);
   // hanging lamp: cone + soft spill
   float cn = cone(p) / (1. + sq((p.y-LAMP.y)/70.));
   float occl = (fl || p.y < 104.) ? 1. : (p.y > 127. ? .55 : .12);
-  L += AMBER * lamp * (cn * (fl ? 1.9 : .75) * occl + pl(p, LAMP, 52., fl) * .6);
-  L += AMBER * wall * (pl(p, WL1, 40., fl) + pl(p, WL2, 40., fl)) * 1.25;
-  L += AMBER * wall * (smoothstep(16.,0.,abs(p.x-WL1.x)-(p.y-WL1.y)*.35) + smoothstep(16.,0.,abs(p.x-WL2.x)-(p.y-WL2.y)*.35)) * step(WL1.y, p.y) * .25 * (fl ? .4 : 1.) / (1. + sq((p.y-WL1.y)/40.));
-  L += CYAN * crt * pl(p, vec2(84.,47.), 24., fl) * .8;
-  L += AMBER * uLv.z * pl(p, vec2(84.,70.), 14., fl) * .5;
-  L += FACE * pl(p, uBit.xy, 26., fl) * (.45 + uBit.z);
-  L += CORAL * pl(p, vec2(265.,64.), 6., fl) * step(.5, fract(uT*.7)) * .8;
-  return L;
+  K += AMBER * lamp * (cn * (fl ? 1.9 : .75) * occl * lam(p, LAMP, 4.) * 1.25 + pn(p, LAMP, 52., fl) * .6);
+  K += AMBER * wall * (pn(p, WL1, 40., fl) + pn(p, WL2, 40., fl)) * 1.25;
+  K += AMBER * wall * (smoothstep(16.,0.,abs(p.x-WL1.x)-(p.y-WL1.y)*.35) * lam(p, WL1, 6.) + smoothstep(16.,0.,abs(p.x-WL2.x)-(p.y-WL2.y)*.35) * lam(p, WL2, 6.)) * step(WL1.y, p.y) * .3 * (fl ? .4 : 1.) / (1. + sq((p.y-WL1.y)/40.));
+  K += CYAN * crt * pn(p, vec2(84.,47.), 24., fl) * .8;
+  K += AMBER * uLv.z * pn(p, vec2(84.,70.), 14., fl) * .5;
+  K += FACE * pn(p, uBit.xy, 26., fl) * (.45 + uBit.z);
+  K += CORAL * pn(p, vec2(265.,64.), 6., fl) * step(.5, fract(uT*.7)) * .8;
+  return L + K * key();
 }
 
 vec3 surf(vec2 p){
@@ -167,7 +178,7 @@ vec3 surf(vec2 p){
   vec4 al = texelFetch(uAlb, q, 0);
   if (al.a > .9) return uRoom == 3 ? coastSky(p) : sky(p);
   vec4 em = texelFetch(uEmi, q, 0);
-  vec3 alb = al.rgb;
+  vec3 alb = uView == 1 ? vec3(.55) : al.rgb;
   if (uRoom != 1) {
     vec3 c = alb * light(p, al.a);
     c += vec3(.45,1.,.75) * em.r * .9;
@@ -244,7 +255,10 @@ void main(){
   vec2 p = (hp + .5) / S - .5;
   ivec2 q = Q;
   float typ = texelFetch(uAlb, q, 0).a;
+  vec4 nr4 = texelFetch(uNrm, q, 0); NR = normalize(nr4.rgb * 2. - 1.); AO = nr4.a;
+  if (uView == 2) { oc = vec4(nr4.rgb * vec3(1.,1.,1.) * AO, 1.); return; }
   vec4 ch = chr(hp);
+  if (ch.a > 0.) { NR = vec3(0.,0.,1.); AO = 1.; }
   vec3 col;
   // BIT's screen is drawn flat: exact #75CFCC face on dark glass, never graded, dithered or bloomed.
   if (ch.a > .76 && ch.a < .95) {
@@ -265,7 +279,8 @@ void main(){
     float v = clamp((p.y - 143.)/16., 0., 1.);
     float wob = vn(vec2(p.x*.25 + uT*.6, p.y*1.3));
     vec3 refl = mix(PEACH*.85, vec3(.46,.40,.64), smoothstep(.15,.9,v)) * (.8 + .35*wob) * (1. + roomFlash()*.8);
-    vec3 base = texelFetch(uAlb, q, 0).rgb * light(p, FLOOR);
+    NR = vec3(0.,-.86,.5);
+    vec3 base = (uView == 1 ? vec3(.55) : texelFetch(uAlb, q, 0).rgb) * light(p, FLOOR);
     float k = texelFetch(uEmi, q, 0).a;
     col = mix(base, refl*.6 + base*.3, .7*k);
     float td = fract(uT/3.1), dr = length((p - vec2(214.,150.)) / vec2(1.,.32));
