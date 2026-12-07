@@ -1,0 +1,292 @@
+{
+ "vo": {
+  "Relay K-4. The door sealed itself behind us. Polite of it.": {
+   "f": "vo/bit_introAnte_1.mp3",
+   "d": 5.09
+  },
+  "Stay close. We'll find another way out.": {
+   "f": "vo/bit_introStay_1.mp3",
+   "d": 2.59
+  },
+  "There is a carrier on the air. Faint. Mid-sentence.": {
+   "f": "vo/bit_introAnte2_1.mp3",
+   "d": 3.84
+  },
+  "The radio room is through there. It will want power.": {
+   "f": "vo/bit_introAnte3_1.mp3",
+   "d": 3.06
+  },
+  "The way we came in. It closed behind us, as doors here like to.": {
+   "f": "vo/bit_blastDoor_1.mp3",
+   "d": 4.15
+  },
+  "Sealed. We are not going back that way. We were not going to anyway.": {
+   "f": "vo/bit_blastDoor_2.mp3",
+   "d": 4.6
+  },
+  "Three slots. BENCH is fed. RADIO is empty. VENT is dead.": {
+   "f": "vo/bit_board_1.mp3",
+   "d": 5.3
+  },
+  "A fuse board with its door open. Someone was in the middle of a decision.": {
+   "f": "vo/bit_board_2.mp3",
+   "d": 4.34
+  },
+  "RADIO is fed. The breaker next door gets the final say.": {
+   "f": "vo/bit_boardDone_1.mp3",
+   "d": 3.92
+  },
+  "Taking the BENCH fuse. The bench lamp gives up without a fight.": {
+   "f": "vo/bit_benchFuse_1.mp3",
+   "d": 3.97
+  },
+  "Empty. It went to a better circuit.": {
+   "f": "vo/bit_benchFuseGone_1.mp3",
+   "d": 2.64
+  },
+  "RADIO. Empty. That is why the radio room is dark.": {
+   "f": "vo/bit_radioSlot_1.mp3",
+   "d": 4.13
+  },
+  "BENCH fuse into RADIO. The bench sulks in the dark. The radio room hums.": {
+   "f": "vo/bit_fuseIn_1.mp3",
+   "d": 5.75
+  },
+  "'RADIO from BENCH if needed.' Written by someone who expected to be obeyed.": {
+   "f": "vo/bit_note_1.mp3",
+   "d": 4.86
+  },
+  "A spare projector lamp, labelled LAMP. Someone planned for exactly one failure.": {
+   "f": "vo/bit_lampClip_1.mp3",
+   "d": 6.19
+  },
+  "Just the clip. It did its job.": {
+   "f": "vo/bit_lampClipGone_1.mp3",
+   "d": 2.12
+  },
+  "A workbench. Its lamp runs on the fuse labelled BENCH. Noted.": {
+   "f": "vo/bit_bench_1.mp3",
+   "d": 4.83
+  },
+  "Dark now. It had a good run.": {
+   "f": "vo/bit_benchDark_1.mp3",
+   "d": 2.25
+  },
+  "That is not a cable spool. That is a tape reel doing a cable’s job. Unwinding it.": {
+   "f": "vo/bit_spool_1.mp3",
+   "d": 5.85
+  },
+  "The cable, finally free. It does not look grateful.": {
+   "f": "vo/bit_spoolGone_1.mp3",
+   "d": 3.94
+  },
+  "Every tool has an outline. One outline is empty. The tool is probably fine.": {
+   "f": "vo/bit_pegboard_1.mp3",
+   "d": 5.41
+  },
+  "K-4. ENTRY. Stencilled by someone with a steady hand and no plans to leave.": {
+   "f": "vo/bit_stencilAnte_1.mp3",
+   "d": 5.98
+  },
+  "Not dead. Quiet. I have heard this before.": {
+   "f": "vo/bit_introRadio_1.mp3",
+   "d": 3.5
+  },
+  "The breaker is fine. The circuit behind it has no fuse.": {
+   "f": "vo/bit_mainNoFuse_1.mp3",
+   "d": 3.79
+  },
+  "Up, down. Nothing. The fuse board in the entry decides what this room gets.": {
+   "f": "vo/bit_mainNoFuse_2.mp3",
+   "d": 5.69
+  },
+  "Power. The room remembers what it was for.": {
+   "f": "vo/bit_mainOn_1.mp3",
+   "d": 2.95
+  },
+  "Leave it up. I like seeing.": {
+   "f": "vo/bit_mainUp_1.mp3",
+   "d": 1.88
+  },
+  "A receiver tuned to nothing. Patiently.": {
+   "f": "vo/bit_rackDark_1.mp3",
+   "d": 3.0
+  },
+  "The rack is dark for a reason. The reason is missing.": {
+   "f": "vo/bit_rackDark_2.mp3",
+   "d": 4.15
+  },
+  "Static. The dial is somewhere near, not there.": {
+   "f": "vo/bit_rackStatic_1.mp3",
+   "d": 4.13
+  },
+  "Static. Static has opinions, but no news.": {
+   "f": "vo/bit_tuneMiss_1.mp3",
+   "d": 4.02
+  },
+  "Close is still static.": {
+   "f": "vo/bit_tuneMiss_2.mp3",
+   "d": 2.09
+  },
+  "Two-four-seven. The carrier holds. The rack wants the duty log.": {
+   "f": "vo/bit_tuned_1.mp3",
+   "d": 4.73
+  },
+  "Two-four-seven. Underlined twice. People underline when they are afraid of forgetting.": {
+   "f": "vo/bit_clip_1.mp3",
+   "d": 6.06
+  },
+  "One reel. Tape needs two. Even I know that.": {
+   "f": "vo/bit_tapeOne_1.mp3",
+   "d": 3.92
+  },
+  "Two reels. Now it is a tape deck and not a sculpture.": {
+   "f": "vo/bit_reelIn_1.mp3",
+   "d": 4.05
+  },
+  "No power, no playback.": {
+   "f": "vo/bit_tapeNoPower_1.mp3",
+   "d": 2.09
+  },
+  "The deck plays through the rack. The rack is listening to static.": {
+   "f": "vo/bit_tapeNoCarrier_1.mp3",
+   "d": 4.15
+  },
+  "I remember this voice. At least, I think I do.": {
+   "f": "vo/bit_tapeAfter_1.mp3",
+   "d": 3.42
+  },
+  "I know that voice. I wish I knew why.": {
+   "f": "vo/bit_tapeVoice_1.mp3",
+   "d": 2.93
+  },
+  "Extension twenty-four. The phone is in the guard room.": {
+   "f": "vo/bit_tapeAgain_1.mp3",
+   "d": 3.71
+  },
+  "A slide projector, aimed at the wall. The lamp is dead. Very nineteen-eighties of it.": {
+   "f": "vo/bit_projector_1.mp3",
+   "d": 5.67
+  },
+  "Lamp in. It will light when the room does.": {
+   "f": "vo/bit_lampInDark_1.mp3",
+   "d": 3.4
+  },
+  "Lamp in. Slide up. Dots and dashes on the wall.": {
+   "f": "vo/bit_lampIn_1.mp3",
+   "d": 4.94
+  },
+  "The slide is up. Three letters, in dots and dashes.": {
+   "f": "vo/bit_projectorLit_1.mp3",
+   "d": 4.15
+  },
+  "Bare wall. Something is supposed to be projected here.": {
+   "f": "vo/bit_slideBare_1.mp3",
+   "d": 3.76
+  },
+  "Dot dot dot. Dot. Dot dash. The card on the cabinet has the alphabet.": {
+   "f": "vo/bit_slide_1.mp3",
+   "d": 6.01
+  },
+  "A Morse key wired to the cabinet lock. The line is closed until someone outside opens it.": {
+   "f": "vo/bit_keyClosed_1.mp3",
+   "d": 5.93
+  },
+  "That is a letter. It is not the letter.": {
+   "f": "vo/bit_morseMiss_1.mp3",
+   "d": 3.34
+  },
+  "Close. Morse does not do close.": {
+   "f": "vo/bit_morseMiss_2.mp3",
+   "d": 3.06
+  },
+  "Sealed. Someone wanted this kept. I respect that. Briefly.": {
+   "f": "vo/bit_cabinet_1.mp3",
+   "d": 5.62
+  },
+  "It opened. I had a speech ready for when it didn’t.": {
+   "f": "vo/bit_opened_1.mp3",
+   "d": 3.27
+  },
+  "The Encrypted Drive. I can’t read it yet. I really want to read it.": {
+   "f": "vo/bit_drive_1.mp3",
+   "d": 4.91
+  },
+  "Empty shelves. Whatever was kept here, we have it now.": {
+   "f": "vo/bit_cabinetEmpty_1.mp3",
+   "d": 3.97
+  },
+  "The water is still going about its business. Good for the water.": {
+   "f": "vo/bit_window_1.mp3",
+   "d": 3.71
+  },
+  "The lighthouse still turns. Nobody told it.": {
+   "f": "vo/bit_window_2.mp3",
+   "d": 3.13
+  },
+  "The islands, drawn by hand. Somebody meant to come back.": {
+   "f": "vo/bit_chart_1.mp3",
+   "d": 4.65
+  },
+  "Hydrophone stations, inked along the coast. One trace was added later, in a different hand.": {
+   "f": "vo/bit_hydro_1.mp3",
+   "d": 6.45
+  },
+  "RADIO ROOM. In case anyone wondered what the radios were for.": {
+   "f": "vo/bit_stencilRadio_1.mp3",
+   "d": 4.21
+  },
+  "A BENCH fuse. Ceramic, ten amps, one job.": {
+   "f": "vo/bit_item_fuse_1.mp3",
+   "d": 4.02
+  },
+  "An empty tape reel. Slightly offended at having been a cable spool.": {
+   "f": "vo/bit_item_reel_1.mp3",
+   "d": 4.6
+  },
+  "A projector lamp. Fragile. Like most plans.": {
+   "f": "vo/bit_item_lamp_1.mp3",
+   "d": 3.74
+  },
+  "Encrypted. I can’t read it yet. I really want to read it.": {
+   "f": "vo/bit_item_drive_1.mp3",
+   "d": 4.26
+  },
+  "That does not go there. I checked.": {
+   "f": "vo/bit_wrongCombo_1.mp3",
+   "d": 2.72
+  },
+  "Interesting idea. No.": {
+   "f": "vo/bit_wrongCombo_2.mp3",
+   "d": 2.19
+  },
+  "Those two have nothing to say to each other.": {
+   "f": "vo/bit_wrongCombo_3.mp3",
+   "d": 2.51
+  },
+  "I am already looking. Try the room.": {
+   "f": "vo/bit_bit_1.mp3",
+   "d": 2.66
+  },
+  "Yes. Still here. Still floating.": {
+   "f": "vo/bit_bit_2.mp3",
+   "d": 2.85
+  },
+  "Duty log, K-4. Evacuation ordered at nineteen-forty. Staff out. I stayed to close up.": {
+   "f": "vo/duty_duty_1.mp3",
+   "d": 8.15
+  },
+  "Authentication is on the phone line. Extension two-four. Harbor will ask for it.": {
+   "f": "vo/duty_duty_2.mp3",
+   "d": 5.64
+  },
+  "Confirm on two-four-seven. If you can hear this, the relay is still yours. Keep it.": {
+   "f": "vo/duty_duty_3.mp3",
+   "d": 6.37
+  }
+ },
+ "music": {
+  "entry": "music/entry.mp3",
+  "radio": "music/radio.mp3"
+ }
+}

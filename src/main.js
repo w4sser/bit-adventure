@@ -6,6 +6,7 @@ import { VERT, FRAG } from './shader.js';
 import * as G from './game.js';
 import { portrait, icon, toCanvas } from './art2d.js';
 import { tuner, rotary, morse, closePanel, panelOpen } from './ui.js';
+import * as A from './audio.js';
 
 const $ = id => document.getElementById(id);
 const canvas = $('view'), sayEl = $('say'), sayText = $('sayText'), sayName = $('sayName'), faceCv = $('face'), lblEl = $('lbl'), fpsEl = $('fps');
@@ -77,6 +78,7 @@ function paintRoom() {
 }
 function loadRoom() {
   hotspots = ROOMS[s.room].hotspots;
+  A.setMusic({ ante: 'entry', radio: 'radio', guard: 'entry' }[s.room] || null);
   gl.uniform1i(U.uRoom, s.room === 'ante' ? 0 : s.room === 'radio' ? 1 : s.room === 'coast' ? 3 : 2);
   paintRoom();
 }
@@ -130,9 +132,10 @@ function showLine(who, text, now) {
   toCanvas(faceCv, portraits[who]);
   sayEl.className = 'v-' + who; sayName.textContent = SPEAK[who] || who.toUpperCase(); sayText.textContent = text;
   sayEl.hidden = false; titleEl.hidden = true;
-  rt.line = text; rt.lineAt = now; rt.lineUntil = now + 2.4 + text.length * 0.055;
+  const d = A.playVO(text);                                     // recorded line: stay up as long as it is spoken
+  rt.line = text; rt.lineAt = now; rt.lineUntil = now + (d ? Math.max(1.0, d + 0.45) : 2.4 + text.length * 0.055);
 }
-function hideLine() { rt.line = null; sayEl.hidden = true; }
+function hideLine() { rt.line = null; sayEl.hidden = true; A.stopVO(); }
 function label(name, gx, gy) {
   lblEl.textContent = name; lblEl.hidden = false;
   const [x, y] = toClient(gx, gy); lblEl.style.left = x + 'px'; lblEl.style.top = y + 'px';
@@ -216,6 +219,7 @@ function hit(gx, gy) {
 }
 canvas.addEventListener('pointerdown', ev => {
   ev.preventDefault();
+  A.unlock();
   if (rt.ended || rt.fading || panelOpen()) return;
   const now = performance.now() / 1000;
   if (rt.line) { if (now - rt.lineAt > 0.35) hideLine(); return; }
@@ -237,6 +241,9 @@ menuEl.querySelector('.restart').addEventListener('click', e => {
   restart();
 });
 menuEl.querySelector('.close').addEventListener('click', () => { menuEl.hidden = true; });
+const sndBtn = menuEl.querySelector('.snd');
+const sndLabel = () => { sndBtn.textContent = A.soundOn() ? 'Sound: on' : 'Sound: off'; };
+sndLabel(); sndBtn.addEventListener('click', () => { A.unlock(); A.setSound(!A.soundOn()); sndLabel(); });
 menuEl.querySelector('.ver').addEventListener('click', () => save());   // same save key: the other version picks up where you are
 function restart() { try { localStorage.removeItem(SAVE_KEY); } catch { /* ignore */ } location.replace(location.pathname); }
 function showEnd() {
@@ -255,7 +262,14 @@ if (!showFps) fpsEl.hidden = true;
 loadRoom(); renderInv();
 if (s.f.ended || (s.f.drive && G.goal(s) === 'end')) { /* finished game: show the card again */ setTimeout(showEnd, 300); }
 else if (!params.has('quiet')) {
-  if (fresh || !s.visited[s.room]) play(G.enterRoom(s, s.room).filter(e => !e.go));
+  // Start gate: the tap unlocks audio (browsers block it until a gesture), then the intro plays.
+  const intro = fresh || !s.visited[s.room];
+  const startEl = $('start'); startEl.querySelector('button').textContent = intro ? 'Start' : 'Continue';
+  startEl.hidden = false;
+  startEl.addEventListener('click', () => {
+    A.unlock(); startEl.hidden = true;
+    if (intro) play(G.enterRoom(s, s.room).filter(e => !e.go));
+  }, { once: true });
 }
 function frame(ms) {
   const now = ms / 1000, dt = Math.min(0.05, now - last); last = now;

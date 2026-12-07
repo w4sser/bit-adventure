@@ -100,3 +100,8 @@ canvas { image-rendering: pixelated; image-rendering: crisp-edges; }
 #nogl:not([hidden]) { display: flex; }
 @media (orientation: portrait) { #rotate { display: flex; } }
 @media (max-height: 400px) { .rotary .dialwrap { width: 180px; height: 180px; } .rotary .hole { width: 34px; height: 34px; margin: -17px 0 0 -17px; } .morse .card { font-size: 11px; line-height: 1.25; } }
+
+#start { position: fixed; left: 50%; top: 62%; transform: translateX(-50%); z-index: 8; text-align: center; }
+#start[hidden] { display: none; }
+#start button { background: rgba(7, 12, 18, .9); border: 2px solid #2c5a5c; color: #F2E9D6; font: inherit; font-size: 16px; letter-spacing: .2em; padding: 12px 28px; text-transform: uppercase; }
+#start small { display: block; margin-top: 8px; font-size: 10px; letter-spacing: .15em; color: #75CFCC; opacity: .8; }
