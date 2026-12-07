@@ -1,19 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { paintRadio, W, H, T, WIN } from '../src/scene.js';
+import { paintRadio, W, H, S, RW, RH, RBW, MX, T, WIN } from '../src/scene.js';
+const at = (x, y) => (y * S * RBW + (x + MX) * S) * 4;   // first render pixel of a game pixel
 import { ROOMS } from '../src/rooms.js';
 import { newState, paintState } from '../src/game.js';
 
-test('every room paints 320x180 RGBA buffers, deterministically', () => {
+test('every room paints 640x360 render buffers (2x the 320x180 game grid), deterministically', () => {
   const st = paintState(newState());
   for (const r of Object.values(ROOMS)) {
     const a = r.paint(st), b = r.paint(st);
-    assert.equal(a.alb.length, W * H * 4); assert.deepEqual(a.alb, b.alb); assert.deepEqual(a.emi, b.emi);
+    assert.equal(a.alb.length, RBW * RH * 4); assert.equal(RBW, (W + 2 * MX) * S); assert.equal(RH, H * S); assert.deepEqual(a.alb, b.alb); assert.deepEqual(a.emi, b.emi);
   }
 });
 test('embrasure is marked as sky so the shader draws the sea', () => {
   const { alb } = paintRadio({});
-  const i = ((WIN.y0 + 5) * W + WIN.x0 + 10) * 4;
+  const i = at(WIN.x0 + 10, WIN.y0 + 5);
   assert.equal(alb[i + 3], T.SKY);
 });
 test('only the radio room and the exit shore have sky', () => {
@@ -26,7 +27,7 @@ test('only the radio room and the exit shore have sky', () => {
   assert.ok(n > 1000, 'coast has a sky');
 });
 test('the slide appears only with the lamp in and the power on', () => {
-  const sum = st => { const { emi } = paintRadio(st); let n = 0; for (let y = 69; y < 96; y++) for (let x = 214; x < 245; x++) n += emi[(y * W + x) * 4 + 3]; return n; };
+  const sum = st => { const { emi } = paintRadio(st); let n = 0; for (let y = 69; y < 96; y++) for (let x = 214; x < 245; x++) n += emi[at(x, y) + 3]; return n; };
   assert.equal(sum({ lamp: true, slide: false }), 0);
   assert.ok(sum({ lamp: true, slide: true }) > 1000);
 });

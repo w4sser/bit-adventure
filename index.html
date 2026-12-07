@@ -10,7 +10,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="data:,">
 <title>The Quiet · Relay K-4</title>
-<link rel="stylesheet" href="style.css?v=0.4.0">
+<link rel="stylesheet" href="style.css?v=0.6.1">
 </head>
 <body>
 <canvas id="view" aria-label="Relay K-4"></canvas>
@@ -20,7 +20,8 @@
 <div id="inv"></div>
 <div id="sel" hidden></div>
 <button id="menuBtn" aria-label="Menu">&#8801;</button>
-<div id="menu" hidden><button class="hint">Ask BIT for a hint</button><button class="restart">Restart</button><button class="close">Back</button></div>
+<div id="menu" hidden><button class="hint">Ask BIT for a hint</button><button class="restart">Restart</button><button class="snd">Sound: on</button><a class="ver" href="classic/">Classic pixels</a><button class="close">Back</button></div>
+<div id="start" hidden><button>Start</button><small>Sound on: voice and music</small></div>
 <div id="panel" hidden></div>
 <div id="fade"></div>
 <div id="end" hidden>
@@ -33,6 +34,6 @@
 <div id="fps" hidden></div>
 <div id="rotate">Turn your phone sideways.</div>
 <div id="nogl" hidden>This needs WebGL2. Try a recent Safari, Chrome or Firefox.</div>
-<script type="module" src="src/main.js?v=0.4.0"></script>
+<script type="module" src="src/main.js?v=0.6.1"></script>
 </body>
 </html>

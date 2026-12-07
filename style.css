@@ -35,9 +35,10 @@ canvas { image-rendering: pixelated; image-rendering: crisp-edges; }
 #sel[hidden] { display: none; }
 
 #menuBtn { position: absolute; width: 34px; height: 30px; padding: 0; background: rgba(7, 12, 18, .6); border: 2px solid #2c3a44; color: #9ab; font-size: 18px; line-height: 1; z-index: 6; }
-#menu { position: absolute; right: 12px; top: 48px; display: flex; flex-direction: column; gap: 6px; padding: 8px; background: rgba(7, 12, 18, .95); border: 2px solid #2c5a5c; z-index: 7; }
+#menu { position: absolute; right: calc(12px + env(safe-area-inset-right)); top: calc(48px + env(safe-area-inset-top)); display: flex; flex-direction: column; gap: 6px; padding: 8px; background: rgba(7, 12, 18, .95); border: 2px solid #2c5a5c; z-index: 7; }
 #menu[hidden] { display: none; }
 #menu button { background: #0f1a22; border: 1px solid #2c3a44; padding: 8px 12px; font-size: 13px; text-align: left; }
+#menu a.ver { display: block; background: #0f1a22; border: 1px solid #2c3a44; padding: 8px 12px; font-size: 13px; color: inherit; text-decoration: none; font-family: inherit; }
 
 #fade { position: absolute; background: #07090f; opacity: 0; pointer-events: none; transition: opacity .25s; z-index: 3; }
 #fade.on { opacity: 1; }
@@ -99,3 +100,8 @@ canvas { image-rendering: pixelated; image-rendering: crisp-edges; }
 #nogl:not([hidden]) { display: flex; }
 @media (orientation: portrait) { #rotate { display: flex; } }
 @media (max-height: 400px) { .rotary .dialwrap { width: 180px; height: 180px; } .rotary .hole { width: 34px; height: 34px; margin: -17px 0 0 -17px; } .morse .card { font-size: 11px; line-height: 1.25; } }
+
+#start { position: fixed; left: 50%; top: 62%; transform: translateX(-50%); z-index: 8; text-align: center; }
+#start[hidden] { display: none; }
+#start button { background: rgba(7, 12, 18, .9); border: 2px solid #2c5a5c; color: #F2E9D6; font: inherit; font-size: 16px; letter-spacing: .2em; padding: 12px 28px; text-transform: uppercase; }
+#start small { display: block; margin-top: 8px; font-size: 10px; letter-spacing: .15em; color: #75CFCC; opacity: .8; }

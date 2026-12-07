@@ -49,3 +49,13 @@ test('close-up portrait uses the exact colour', () => {
   for (let i = 0; i < p.img.length; i += 4) if (p.img[i] === 0x75 && p.img[i + 1] === 0xCF && p.img[i + 2] === 0xCC) n++;
   assert.ok(n > 120);
 });
+
+test('the render-scale atlas carries the same face at 2x, flat #75CFCC', () => {
+  const sc = 2, a = paintChars(sc), AW = ATLAS_W * sc; const { h, m } = faceMask(FACE_W * sc, FACE_THR);
+  let face = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < FACE_W * sc; x++) {
+    const i = ((SCREEN.y * sc + y) * AW + (BIT.x0 + SCREEN.x) * sc + x) * 4;
+    if (m[y * FACE_W * sc + x]) { assert.deepEqual([a[i], a[i + 1], a[i + 2], a[i + 3]], [0x75, 0xCF, 0xCC, A.face]); face++; }
+  }
+  assert.ok(face > 100);
+});

@@ -1,11 +1,16 @@
-// Relay K-4, painted procedurally into two 320x180 buffers per room (no sprites, no images).
+// Relay K-4, painted procedurally (no sprites, no images). Game logic lives in 320x180 "game pixels";
+// the paint buffers are S times finer (640x360) so edges, grain, light and wear get real detail.
 // This file holds the shared painting kit, the room shell (same camera in every room) and the radio room.
 //   albedo: rgb = surface colour (form shading baked in), a = surface type (see T)
 //   emit:   r = CRT glass (cyan), g = lamp bulbs (amber), b = status LED (coral), a = dial/VU backlight (amber)
 // Lighting, sky, sea, dust and CRT content are done per frame in the shader.
 import { drawText } from './font.js';
 
-export const W = 320, H = 180;
+export const W = 320, H = 180;           // game pixels (hotspots, walking, characters)
+export const S = 2, RW = W * S, RH = H * S;   // render pixels
+// Wide screens (phones in landscape) see past the 320-px frame: rooms are painted MX game px wider on each side,
+// and the view shows as much of that margin as the screen's aspect needs. Game logic never leaves 0..W.
+export const MX = 48, BW = W + 2 * MX, RBW = BW * S, OX = MX * S;
 export const T = { BACK: 0, OBJ: 40, FLOOR: 85, PUDDLE: 170, SKY: 255 };
 export const VP = [160, 78];             // vanishing point
 export const WALL = { x0: 40, x1: 280, y0: 18, y1: 120 };
@@ -24,125 +29,327 @@ export const PAL = {
   floor: hex('#5d6174'), floorDk: hex('#454a5c'), paint: hex('#3a6a72'),
   steel: hex('#5b6a76'), steelDk: hex('#33404b'), steelLt: hex('#8a98a2'),
   green: hex('#5e6b55'), wood: hex('#6b5a44'), paper: hex('#d9d1bc'), tape: hex('#5a3d2b'),
-  black: hex('#0b0e15'), glass: hex('#0a1418'), fg: hex('#1a1f2b'),
+  black: hex('#0b0e15'), glass: hex('#0a1418'), fg: hex('#1a1f2b'), rust: hex('#7a4a30'), moss: hex('#4d5a3a'),
 };
 
-function hash(x, y) { let h = (x * 374761393 + y * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967295; }
-function vnoise(x, y) {
+export function hash(x, y) { let h = (Math.round(x * 64) * 374761393 + Math.round(y * 64) * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967295; }
+export function vnoise(x, y) {
   const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
   const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
   const a = hash(xi, yi), b = hash(xi + 1, yi), c = hash(xi, yi + 1), d = hash(xi + 1, yi + 1);
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
+const fbm = (x, y) => vnoise(x, y) * 0.6 + vnoise(x * 2.1 + 7, y * 2.1 + 3) * 0.3 + vnoise(x * 4.3 + 1, y * 4.3 + 9) * 0.1;
 
-// Floor/wall boundaries (perspective lines through VP).
+// Floor/wall boundaries (perspective lines through VP), in game pixels (continuous).
 export function leftEdge(y) { return y < WALL.y0 ? WALL.x0 - (WALL.y0 - y) * 2 : y <= WALL.y1 ? WALL.x0 : WALL.x0 - (y - WALL.y1) * (120 / 42); }
 export function rightEdge(y) { return W - leftEdge(y); }
 
-// Painting kit over a fresh pair of buffers.
-export function makeKit() {
-  const alb = new Uint8Array(W * H * 4), emi = new Uint8Array(W * H * 4);
-  const set = (x, y, c, t, k = 1) => {
-    x |= 0; y |= 0; if (x < 0 || y < 0 || x >= W || y >= H) return;
-    const i = (y * W + x) * 4;
-    alb[i] = Math.min(255, c[0] * k); alb[i + 1] = Math.min(255, c[1] * k); alb[i + 2] = Math.min(255, c[2] * k); alb[i + 3] = t;
-  };
-  const glow = (x, y, ch, v) => { x |= 0; y |= 0; if (x < 0 || y < 0 || x >= W || y >= H) return; emi[(y * W + x) * 4 + ch] = v; };
-  const rect = (x0, y0, x1, y1, c, t, fn) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) set(x, y, c, t, fn ? fn(x, y) : 1); };
-  const grain = (s, a) => (x, y) => 1 + (vnoise(x * s, y * s) - 0.5) * a + (hash(x, y) - 0.5) * a * 0.5;
-  // Bevelled box: light top/left edge, dark bottom/right edge (form reads without lights).
-  const box = (x0, y0, x1, y1, c, t = T.OBJ, g = 0.12) => {
-    rect(x0, y0, x1, y1, c, t, grain(0.4, g));
-    for (let x = x0; x <= x1; x++) { set(x, y0, c, t, 1.35); set(x, y1, c, t, 0.55); }
-    for (let y = y0 + 1; y < y1; y++) { set(x0, y, c, t, 1.18); set(x1, y, c, t, 0.68); }
-  };
-  const disc = (cx, cy, r, c, t, k = 1) => { for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) if (x * x + y * y <= r * r + r * 0.6) set(cx + x, cy + y, c, t, k); };
-  const ring = (cx, cy, r, c, t, k = 1) => { for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) { const d = Math.sqrt(x * x + y * y); if (d <= r + 0.5 && d > r - 0.7) set(cx + x, cy + y, c, t, k); } };
-  const text = (s, x, y, c, t, sc = 1, wear = 0.15) => drawText(s, x, y, (px, py) => { if (hash(px * 3, py * 7) > wear) set(px, py, c, t, 0.9 + hash(px, py) * 0.15); }, sc);
+// Surface normals (pixelcore method: light is computed, never painted). Screen axes: x right, y down, z toward the viewer.
+// Albedo holds unlit material colour; the form lives in a normal buffer the shader lights from every lamp's real position.
+const q = v => Math.round(v * 127 + 128);
+export const N = {
+  FACE: [0, 0, 1], FLOOR: [0, -0.86, 0.5], CEIL: [0, 0.86, 0.5], LWALL: [0.86, 0, 0.5], RWALL: [-0.86, 0, 0.5],
+  UP: [0, -0.7, 0.71], DOWN: [0, 0.7, 0.71], LEFT: [-0.7, 0, 0.71], RIGHT: [0.7, 0, 0.71],
+};
+const norm3 = (x, y, z) => { const l = Math.hypot(x, y, z) || 1; return [x / l, y / l, z / l]; };
+// Quantised round normal (dome / ball): 8 directions x 2 tilt levels, flat crown, outer level turned half a sector.
+export function domeN(dx, dy) {
+  const d = Math.hypot(dx, dy); if (d < 0.38) return N.FACE;
+  const lvl = d < 0.75 ? 0 : 1, sec = Math.PI / 4, a = Math.atan2(dy, dx) + (lvl ? sec / 2 : 0);
+  const aq = Math.round(a / sec) * sec - (lvl ? sec / 2 : 0), t = lvl ? 0.82 : 0.48;
+  return norm3(Math.cos(aq) * t, Math.sin(aq) * t, Math.sqrt(1 - t * t));
+}
+// Quantised cylinder band normal across u in [0, 1]: flat centre, two tilt levels each side.
+export function bandN(u, vertical) {
+  const s = (u - 0.5) * 2, a = Math.abs(s), t = a < 0.3 ? 0 : a < 0.7 ? 0.5 : 0.85, v = Math.sign(s) * t;
+  return vertical ? norm3(v, 0, Math.sqrt(1 - t * t)) : norm3(0, v, Math.sqrt(1 - t * t));
+}
 
-  return { alb, emi, set, glow, rect, box, disc, ring, text, grain };
+// Painting kit over fresh render buffers. Every coordinate is in game pixels;
+// fills are rasterised per render pixel (fn receives fractional game coordinates), single dots are S x S blocks.
+// Buffers: alb (rgb material, a surface type), emi (emission channels), nrm (rgb normal, a = open-ness / AO, 255 open).
+export function makeKit() {
+  const alb = new Uint8Array(RBW * RH * 4), emi = new Uint8Array(RBW * RH * 4), nrm = new Uint8Array(RBW * RH * 4);
+  // Render-pixel coordinates are relative to the game frame (x 0 = game x 0); the buffer starts OX to the left.
+  const out = (hx, hy) => hx < -OX || hy < 0 || hx >= RW + OX || hy >= RH, at = (hx, hy) => (hy * RBW + hx + OX) * 4;
+  for (let i = 0; i < nrm.length; i += 4) { nrm[i] = 128; nrm[i + 1] = 128; nrm[i + 2] = 255; nrm[i + 3] = 255; }
+  const nput = (hx, hy, n) => { const i = at(hx, hy); nrm[i] = q(n[0]); nrm[i + 1] = q(n[1]); nrm[i + 2] = q(n[2]); };
+  const px = (hx, hy, c, t, k = 1, n = N.FACE) => {
+    if (out(hx, hy)) return;
+    const i = at(hx, hy);
+    alb[i] = Math.min(255, c[0] * k); alb[i + 1] = Math.min(255, c[1] * k); alb[i + 2] = Math.min(255, c[2] * k); alb[i + 3] = t;
+    nput(hx, hy, n);
+  };
+  const glowH = (hx, hy, ch, v) => { if (out(hx, hy)) return; emi[at(hx, hy) + ch] = v; };
+  const set = (x, y, c, t, k = 1, n = N.FACE) => { const hx = Math.floor(x * S + 1e-6), hy = Math.floor(y * S + 1e-6); for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) px(hx + i, hy + j, c, t, k, n); };
+  const glow = (x, y, ch, v) => { const hx = Math.floor(x * S + 1e-6), hy = Math.floor(y * S + 1e-6); for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) glowH(hx + i, hy + j, ch, v); };
+  // Inclusive game-pixel rect, filled per render pixel.
+  const span = (a, b) => [Math.floor(a * S + 1e-6), Math.floor((b + 1) * S + 1e-6) - 1];
+  // fn(x, y, hx, hy) → [colour, type, k?, normal?] or null
+  const fill = (x0, y0, x1, y1, fn) => {
+    const [ha, hb] = span(x0, x1), [va, vb] = span(y0, y1);
+    for (let hy = va; hy <= vb; hy++) for (let hx = ha; hx <= hb; hx++) { const r = fn(hx / S, hy / S, hx, hy); if (r) px(hx, hy, r[0], r[1], r[2] ?? 1, r[3] || N.FACE); }
+  };
+  const rect = (x0, y0, x1, y1, c, t, fn, n = N.FACE) => {
+    const [ha, hb] = span(x0, x1), [va, vb] = span(y0, y1);
+    for (let hy = va; hy <= vb; hy++) for (let hx = ha; hx <= hb; hx++) px(hx, hy, c, t, fn ? fn(hx / S, hy / S) : 1, n);
+  };
+  const glowRect = (x0, y0, x1, y1, ch, v) => { const [ha, hb] = span(x0, x1), [va, vb] = span(y0, y1); for (let hy = va; hy <= vb; hy++) for (let hx = ha; hx <= hb; hx++) glowH(hx, hy, ch, typeof v === 'function' ? v(hx / S, hy / S) : v); };
+  // Material grain in clusters of S x S render px (no lone-px speckle).
+  const grain = (s, a) => (x, y) => 1 + (vnoise(x * s, y * s) - 0.5) * a + (hash(Math.floor(x), Math.floor(y)) - 0.5) * a * 0.5;
+  // Box: flat mid-tone face, bevel bands facing out (2 render px), sparse rivets as tiny domes. The shader lights the bevels.
+  const box = (x0, y0, x1, y1, c, t = T.OBJ, g = 0.12) => {
+    const [ha, hb] = span(x0, x1), [va, vb] = span(y0, y1), gr = grain(0.4, g), bev = (hb - ha > 8 && vb - va > 8) ? 2 : 1;
+    for (let hy = va; hy <= vb; hy++) for (let hx = ha; hx <= hb; hx++) {
+      const dt = hy - va, db = vb - hy, dl = hx - ha, dr = hb - hx, m = Math.min(dt, db, dl, dr);
+      let n = N.FACE;
+      if (m < bev) n = m === dt ? N.UP : m === db ? N.DOWN : m === dl ? N.LEFT : N.RIGHT;
+      px(hx, hy, c, t, gr(hx / S, hy / S), n);
+    }
+    if (hb - ha > 18 && vb - va > 18) for (const [rx, ry] of [[ha + 4, va + 4], [hb - 5, va + 4], [ha + 4, vb - 5], [hb - 5, vb - 5]]) {
+      px(rx, ry, c, t, 1, N.UP); px(rx + 1, ry, c, t, 1, N.RIGHT); px(rx, ry + 1, c, t, 1, N.LEFT); px(rx + 1, ry + 1, c, t, 1, N.DOWN);
+    }
+  };
+  const disc = (cx, cy, r, c, t, k = 1) => {
+    const rr = r * r + r * 0.6, R = Math.sqrt(rr) + 0.01;
+    for (let hy = Math.floor((cy - r - 1) * S); hy <= (cy + r + 2) * S; hy++) for (let hx = Math.floor((cx - r - 1) * S); hx <= (cx + r + 2) * S; hx++) {
+      const dx = (hx + 0.5) / S - (cx + 0.5), dy = (hy + 0.5) / S - (cy + 0.5);
+      if (dx * dx + dy * dy <= rr) px(hx, hy, c, t, k, r >= 1 ? domeN(dx / R, dy / R) : N.FACE);
+    }
+  };
+  const ring = (cx, cy, r, c, t, k = 1) => {
+    for (let hy = Math.floor((cy - r - 1) * S); hy <= (cy + r + 2) * S; hy++) for (let hx = Math.floor((cx - r - 1) * S); hx <= (cx + r + 2) * S; hx++) {
+      const dx = (hx + 0.5) / S - (cx + 0.5), dy = (hy + 0.5) / S - (cy + 0.5), d = Math.hypot(dx, dy);
+      if (d <= r + 0.5 && d > r - 0.6) px(hx, hy, c, t, k, domeN(dx / (r + 0.5), dy / (r + 0.5)));
+    }
+  };
+  // Thin line in render pixels (w render px thick), for wires and edges; a 2+ px line is round (top faces up).
+  const line = (x0, y0, x1, y1, c, t, k = 1, w = 1) => {
+    const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) * S * 1.5) + 1;
+    for (let i = 0; i <= n; i++) { const u = i / n, hx = Math.floor((x0 + (x1 - x0) * u) * S), hy = Math.floor((y0 + (y1 - y0) * u) * S); for (let j = 0; j < w; j++) px(hx, hy + j, c, t, k, w > 1 ? (j === 0 ? N.UP : j === w - 1 ? N.DOWN : N.FACE) : N.FACE); }
+  };
+  // Hanging cable between two points, sagging by `sag` game pixels; round.
+  const cable = (x0, y0, x1, y1, sag, c, t = T.OBJ, w = 2) => {
+    const n = Math.ceil(Math.abs(x1 - x0) * S * 1.5) + 1;
+    for (let i = 0; i <= n; i++) {
+      const u = i / n, hx = Math.floor((x0 + (x1 - x0) * u) * S), y = y0 + (y1 - y0) * u + Math.sin(u * Math.PI) * sag, hy = Math.floor(y * S);
+      for (let j = 0; j < w; j++) px(hx, hy + j, c, t, 1, j === 0 ? N.UP : N.DOWN);
+    }
+  };
+  // Pipe (cylinder): one flat tone, banded normals across its width.
+  const pipe = (x0, y0, x1, y1, c, t = T.OBJ, vertical = false) => {
+    const [ha, hb] = span(x0, x1), [va, vb] = span(y0, y1);
+    for (let hy = va; hy <= vb; hy++) for (let hx = ha; hx <= hb; hx++) {
+      const u = vertical ? (hx - ha + 0.5) / (hb - ha + 1) : (hy - va + 0.5) / (vb - va + 1);
+      px(hx, hy, c, t, 1 + (hash(Math.floor(hx / S), Math.floor(hy / S)) - 0.5) * 0.05, bandN(u, vertical));
+    }
+  };
+  const blend = (hx, hy, c, a) => {
+    if (out(hx, hy)) return;
+    const i = at(hx, hy); for (let j = 0; j < 3; j++) alb[i + j] = alb[i + j] * (1 - a) + c[j] * a;
+  };
+  // Stencil text; on walls (T.BACK) it gets sprayed edges: soft overspray dots around each stroke.
+  const text = (s, x, y, c, t, sc = 1, wear = 0.15) => drawText(s, x, y, (px_, py) => {
+    if (sc > 1 && hash(px_ * 3, py * 7) <= wear) return;               // only big stencils wear; small labels stay legible
+    if (t === T.BACK) for (let n = 0; n < 5; n++) { const ox = (hash(px_ + n, py) - 0.5) * 2.4, oy = (hash(px_, py + n) - 0.5) * 2.4; const hx = Math.floor((px_ + 0.5 + ox) * S), hy = Math.floor((py + 0.5 + oy) * S); blend(hx, hy, c, 0.2); blend(hx + 1, hy, c, 0.14); }
+    if (t === T.BACK) { const hx = Math.floor(px_ * S), hy = Math.floor(py * S); for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) blend(hx + i, hy + j, c, 0.82 + hash(px_, py) * 0.12); }   // paint on the wall keeps the wall's form
+    else set(px_, py, c, t, 0.9 + hash(px_, py) * 0.15);
+  }, sc);
+  // Fine print: the 3x5 font in render pixels (labels, gauges, calendars).
+  const textH = (s, x, y, c, t, k0 = 0.95) => drawText(s, Math.round(x * S), Math.round(y * S), (hx, hy) => px(hx, hy, c, t, k0));
+  // Occlusion: darken the open-ness byte (0..1 multiplier), kept where already deeper.
+  const occ = (hx, hy, v) => { if (out(hx, hy)) return; const i = at(hx, hy) + 3; nrm[i] = Math.min(nrm[i], Math.round(255 * v)); };
+
+  return { alb, emi, nrm, px, nput, set, blend, textH, occ, glow, glowH, glowRect, fill, rect, box, disc, ring, line, cable, pipe, text, grain };
 }
 
 // Room shell shared by all three rooms: side walls, ceiling, back wall, floor, ceiling beam, pipe run.
+// It is identical in every room, so it is painted once and copied.
+let SHELL = null;
 export function paintShell(k) {
-  const { set, rect, disc, ring, grain } = k;
-  // 1. Room shell: ceiling, side walls, back wall, floor.
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+  if (!SHELL) { const s = makeKit(); paintShellOnce(s); SHELL = { alb: s.alb, emi: s.emi, nrm: s.nrm }; }
+  k.alb.set(SHELL.alb); k.emi.set(SHELL.emi); k.nrm.set(SHELL.nrm);
+}
+function paintShellOnce(k) {
+  const { px, rect, pipe, cable, disc, ring, occ, grain } = k;
+  const gSide = grain(0.35, 0.12), gCeil = grain(0.3, 0.1), gWall = grain(0.25, 0.12), gFloor = grain(0.2, 0.14);
+  // Texture follows structure: every tone patch is a whole unit (formwork panel, floor slab, wall strip),
+  // each unit a whole ramp step lighter/darker and a little out of plane, so lamp light breaks at the seams.
+  const step = (a, b) => 1 + Math.round((hash(a * 7 + 1, b * 13 + 2) - 0.5) * 2.6) * 0.045;
+  const tilt = (a, b, base, amt = 0.12) => norm3(base[0] + (hash(a, b + 9) - 0.5) * amt * 2, base[1] + (hash(a + 5, b) - 0.5) * amt * 2, base[2]);
+  const ROWS = [120, 126, 137, 153, 176, 999];
+  for (let hy = 0; hy < RH; hy++) for (let hx = -OX; hx < RW + OX; hx++) {
+    const x = hx / S, y = hy / S;
     const le = leftEdge(y), re = rightEdge(y);
-    if (x < le || x >= re) {                                   // side walls
+    if (x < le || x >= re) {                                   // side walls: vertical strips
       const left = x < le, d = left ? le - x : x - re;
       const bandY = 84 + (left ? (WALL.x0 - x) : (x - WALL.x1)) * 0.05;
       const c = y > bandY ? PAL.paint : PAL.side;
-      let k = grain(0.35, 0.16)(x, y) * (0.82 - Math.min(d, 40) * 0.004);
-      if (Math.abs(y - bandY) < 0.8) k *= 1.25;
-      if (left ? (x === 14 || x === 27) : (x === W - 15 || x === W - 28)) k *= 0.72;
-      set(x, y, c, T.BACK, k);
+      const xs = left ? x : W - x, strip = xs < 14 ? 0 : xs < 27 ? 1 : 2;
+      let kk = gSide(x, y) * step(strip + (left ? 0 : 7), y > bandY ? 1 : 0);
+      const joint = left ? (x >= 14 && x < 14.5) || (x >= 27 && x < 27.5) : (x >= W - 15 && x < W - 14.5) || (x >= W - 28 && x < W - 27.5);
+      if (joint) { kk *= 0.82; occ(hx, hy, 0.6); }
+      if (Math.abs(y - bandY) < 0.5) kk *= 1.12;
+      px(hx, hy, c, T.BACK, kk, tilt(strip, left ? 1 : 2, left ? N.LWALL : N.RWALL, 0.06));
+      if (d < 1.5) occ(hx, hy, 0.55 + d * 0.25);                // inner corner with the back wall
     } else if (y < WALL.y0) {                                  // ceiling
-      let k = grain(0.3, 0.14)(x, y) * (0.7 + y * 0.012);
-      if (y === 6 || y === 12) k *= 0.7;
-      set(x, y, PAL.ceil, T.BACK, k);
-    } else if (y <= WALL.y1) {                                 // back wall
-      const painted = y >= 84;
+      const strip = y < 6 ? 0 : y < 12 ? 1 : 2;
+      let kk = gCeil(x, y) * step(strip, 3);
+      if (y === 6 || y === 12) { kk *= 0.85; occ(hx, hy, 0.6); }
+      px(hx, hy, PAL.ceil, T.BACK, kk, N.CEIL);
+      if (y > WALL.y0 - 3) occ(hx, hy, 0.55 + (WALL.y0 - y) * 0.15);
+    } else if (y < WALL.y1 + 1) {                              // back wall: formwork panels
+      const painted = y >= 84, cx = Math.floor((x - WALL.x0) / 40), cy = y < 52 ? 0 : painted ? 2 : 1;
       let c = painted ? PAL.paint : PAL.concrete;
-      let k = grain(0.25, 0.18)(x, y);
-      if (painted && vnoise(x * 0.3, y * 0.4) > 0.72) { c = PAL.concrete; k *= 0.92; }          // chipped paint
-      if (y === 84) k *= 1.3;
-      if (y === 52 || ((x - WALL.x0) % 40 === 0)) k *= 0.78;                                  // formwork seams
-      if (y === 53) k *= 1.08;
-      if (y < WALL.y0 + 4) k *= 0.62 + (y - WALL.y0) * 0.09;                                  // ceiling AO
-      if (y > WALL.y1 - 4) k *= 0.62 + (WALL.y1 - y) * 0.09;                                  // floor AO
-      if (vnoise(x * 0.08, y * 0.05) > 0.7 && !painted) k *= 0.9;                               // water stains
-      set(x, y, c, T.BACK, k);
-    } else {                                                   // floor
-      let k = grain(0.2, 0.2)(x, y) * (0.78 + (y - WALL.y1) * 0.004);
-      for (const yy of [126, 137, 153, 176]) if (y === yy) k *= 0.74;
-      for (let bx = WALL.x0; bx <= WALL.x1; bx += 40) {                                        // seams through VP
-        const t = (y - VP[1]) / (WALL.y1 - VP[1]); const sx = VP[0] + (bx - VP[0]) * t;
-        if (Math.abs(x - sx) < 0.5) k *= 0.74;
+      let kk = gWall(x, y) * step(cx, cy);
+      let n = tilt(cx, cy, N.FACE);
+      // paint fails by blocks (5 x 3 game px cells), not in round blobs
+      if (painted) {
+        const bx = Math.floor((x + (Math.floor((y - 84) / 2) % 2) * 1.5) / 3), by = Math.floor((y - 84) / 2);
+        if (fbm(bx * 0.33 + 4, by * 0.5) > 0.64) { c = PAL.concrete; kk = gWall(x, y) * step(cx, 1) * 0.94; }
+        else { const bu = Math.floor((x + (Math.floor((y - 85) / 2) % 2) * 1.5) / 3); if (y >= 85 && fbm(bu * 0.33 + 4, Math.floor((y - 85) / 2) * 0.5) > 0.64 && (y - 84) % 2 < 0.5) kk *= 0.8; }   // paint lip over a chip
       }
-      if (y < WALL.y1 + 4) k *= 0.7 + (y - WALL.y1) * 0.075;
-      if (vnoise(x * 0.06, y * 0.15) > 0.74) k *= 0.82;                                         // oil stains
-      set(x, y, hash(x, y) > 0.985 ? PAL.olive : PAL.floor, T.FLOOR, k);
+      const seamX = (x - WALL.x0) % 40 < 0.5, seamY = (y >= 52 && y < 52.5) || (y >= 84 && y < 84.5);
+      if (seamX || seamY) { kk *= 0.8; occ(hx, hy, 0.62); n = N.FACE; }
+      // formwork tie holes on a grid: 2x2 cluster, deep
+      const tx = (x - WALL.x0 - 20) % 40, ty = (y - 35) % 33;
+      if (!painted && tx >= -0.5 && tx < 0.5 && ty >= 0 && ty < 1) { kk *= 0.6; occ(hx, hy, 0.4); }
+      // damp runs down from the pipe run: vertical streaks (gravity is the structure)
+      const st = vnoise(x * 0.7, y * 0.025 + 3), fade = Math.max(0, 1 - (y - 34) / 70);
+      if (y > 34 && st > 0.68) kk *= 1 - (st - 0.68) * 0.8 * fade;
+      px(hx, hy, c, T.BACK, kk, n);
+      if (y < WALL.y0 + 3) occ(hx, hy, 0.5 + (y - WALL.y0) * 0.16);
+      if (y > WALL.y1 - 3) occ(hx, hy, 0.5 + (WALL.y1 + 1 - y) * 0.16);
+    } else {                                                   // floor: slabs in perspective
+      const t = (y - VP[1]) / (WALL.y1 - VP[1]), X = VP[0] + (x - VP[0]) / t;
+      const col = Math.floor((X - WALL.x0) / 40); let row = 0; while (y >= ROWS[row]) row++;
+      let kk = gFloor(x, y) * step(col + 20, row);
+      let n = tilt(col, row + 30, N.FLOOR, 0.1);
+      const jx = Math.abs(((X - WALL.x0) % 40 + 40) % 40) * t < 0.5, jy = ROWS.some(r => y >= r && y < r + 0.5);
+      if (jx || jy) { kk *= 0.78; occ(hx, hy, 0.6); n = N.FLOOR; }
+      if (fbm(x * 0.06, y * 0.15) > 0.68) kk *= 0.86;                                            // oil (soft organic: round is right)
+      px(hx, hy, hash(Math.floor(x), Math.floor(y)) > 0.992 ? PAL.olive : PAL.floor, T.FLOOR, kk, n);
+      if (y < WALL.y1 + 4) occ(hx, hy, 0.45 + (y - WALL.y1 - 1) * 0.18);
     }
   }
-  // Ceiling beam.
-  for (let x = 0; x < W; x++) for (let y = 2; y <= 9; y++) if (x >= leftEdge(y) && x < rightEdge(y)) set(x, y, PAL.concreteDk, T.BACK, y === 2 ? 1.2 : y === 9 ? 0.5 : 0.85 * grain(0.4, 0.15)(x, y));
+  // Ceiling beam: a flat front with a down-facing soffit edge.
+  for (let hy = 2 * S; hy < 10 * S; hy++) for (let hx = -OX; hx < RW + OX; hx++) {
+    const x = hx / S, y = hy / S;
+    if (x < leftEdge(y) || x >= rightEdge(y)) continue;
+    const n = hy < 2 * S + 2 ? N.UP : hy >= 10 * S - 2 ? N.DOWN : N.FACE;
+    px(hx, hy, PAL.concreteDk, T.BACK, grain(0.4, 0.1)(x, y), n);
+  }
+  for (let hx = -OX; hx < RW + OX; hx++) { const x = hx / S; if (x >= leftEdge(10) && x < rightEdge(10)) for (let j = 0; j < 3; j++) occ(hx, 10 * S + j, 0.5 + j * 0.15); }
 
   // 2. Pipe run and cable tray along the back wall.
-  for (let x = WALL.x0; x <= WALL.x1; x++) {
-    const sh = [1.3, 1.1, 0.95, 0.75, 0.5];
-    for (let i = 0; i < 5; i++) set(x, 23 + i, PAL.steel, T.OBJ, sh[i] * grain(0.5, 0.08)(x, 23 + i));
-    set(x, 31, PAL.steelDk, T.OBJ, 1.2);
-    const sag = Math.sin(((x - WALL.x0) % 34) / 34 * Math.PI) * 3;
-    set(x, 32 + sag, PAL.black, T.OBJ, 1.6);
-    set(x, 33 + Math.sin(((x - WALL.x0 + 17) % 34) / 34 * Math.PI) * 2, PAL.navy, T.OBJ, 1.2);
+  pipe(WALL.x0, 23, WALL.x1, 27, PAL.steel);
+  rect(WALL.x0, 31, WALL.x1, 31, PAL.steelDk, T.OBJ, null, N.UP);
+  for (let x = WALL.x0; x < WALL.x1; x += 34) {
+    cable(x, 32, Math.min(WALL.x1, x + 34), 32, 3, PAL.black);
+    cable(x + 17 - 17 * (x === WALL.x0), 33, Math.min(WALL.x1, x + 34), 33, 2, PAL.navy);
   }
-  for (let x = WALL.x0 + 6; x < WALL.x1; x += 34) rect(x, 22, x + 1, 32, PAL.steelDk, T.OBJ);
-  disc(150, 25, 3, PAL.coral, T.OBJ, 0.8); ring(150, 25, 3, PAL.warn, T.OBJ, 0.7); set(150, 25, PAL.steelDk, T.OBJ);  // valve wheel
-
+  for (let x = WALL.x0 + 6; x < WALL.x1; x += 34) { k.box(x, 22, x + 1, 32, PAL.steelDk, T.OBJ, 0.05); rect(x - 1, 22, x + 2, 22, PAL.steelDk, T.OBJ, null, N.UP); }
+  disc(150, 25, 3, PAL.coral, T.OBJ, 0.8); ring(150, 25, 3, PAL.warn, T.OBJ, 0.7); disc(150, 25, 0, PAL.steelDk, T.OBJ);  // valve wheel
+  // Old wiring draped along the ceiling between hooks on the beam.
+  for (const [x0, x1, y, sg, c] of [[22, 96, 11, 4.5, PAL.black], [96, 158, 11, 3.5, PAL.black], [190, 252, 11, 4, PAL.black], [252, 300, 11, 5, PAL.black], [60, 128, 13, 2.5, PAL.navy], [214, 268, 13, 3, [60, 40, 34]]]) {
+    cable(x0, y, x1, y, sg, c, T.OBJ, 2);
+    for (const hx of [x0, x1]) rect(hx, y - 1, hx, y, PAL.steelDk, T.OBJ);
+  }
 }
 
 // Doorway in a side wall, in perspective (back-wall-plane Y 54..120). side: 1 right, -1 left.
 export function doorway(k, side, glowAmt = 70) {
-  const { set, glow } = k;
-  for (let xr = 289; xr <= 312; xr++) {
+  const { px, glowH } = k;
+  for (let hxr = 289 * S; hxr < 313 * S; hxr++) {
+    const xr = hxr / S;
     const s = (xr - VP[0]) / (WALL.x1 - VP[0]), top = VP[1] + (54 - VP[1]) * s, bot = VP[1] + (120 - VP[1]) * s;
-    const x = side > 0 ? xr : W - 1 - xr;
-    for (let y = Math.floor(top) - 2; y <= Math.ceil(bot); y++) {
-      const frame = xr <= 290 || xr >= 311 || y < top;
-      if (frame) set(x, y, PAL.concrete, T.BACK, xr <= 290 ? 1.25 : 0.8);
-      else { const kk = (y - top) / (bot - top); set(x, y, kk > 0.82 ? PAL.floorDk : PAL.navy, kk > 0.82 ? T.FLOOR : T.BACK, 0.55 + kk * 0.35 + (xr - 291) * 0.012); if (kk > 0.82) glow(x, y, 3, Math.round(glowAmt * (1 - Math.abs(xr - 300) / 12))); }
+    const hx = side > 0 ? hxr : RW - 1 - hxr;
+    for (let hy = Math.floor((top - 2) * S); hy <= Math.ceil(bot * S); hy++) {
+      const y = hy / S;
+      const frame = xr < 291 || xr >= 311 || y < top;
+      if (frame) px(hx, hy, PAL.concrete, T.BACK, 1, xr < 291 ? (side > 0 ? N.LEFT : N.RIGHT) : y < top ? N.DOWN : side > 0 ? N.RWALL : N.LWALL);
+      else {
+        const kk = (y - top) / (bot - top);
+        px(hx, hy, kk > 0.82 ? PAL.floorDk : PAL.navy, kk > 0.82 ? T.FLOOR : T.BACK, 0.55 + kk * 0.35, kk > 0.82 ? N.FLOOR : N.FACE);
+        k.occ(hx, hy, 0.35 + kk * 0.4);
+        if (kk > 0.82) glowH(hx, hy, 3, Math.round(glowAmt * (1 - Math.abs(xr - 300) / 12)));
+      }
     }
   }
 }
 
+// Final render-pixel pass: weathering and depth that only exist at the finer grid.
+// Drop shadows behind wall-mounted objects, contact shadows on the floor, crisp edges, cracks, damp streaks, rust drips, grit.
+// Static per-pixel wear fields (cracks, moss, grit) depend only on position: computed once.
+let WF = null;
+function wearFields() {
+  if (WF) return WF;
+  const NN = RBW * RH, crackW = new Uint8Array(NN), crackF = new Uint8Array(NN), moss = new Uint8Array(NN), grit = new Uint8Array(NN);
+  for (let hy = 0; hy < RH; hy++) for (let bx = 0; bx < RBW; bx++) {
+    const hx = bx - OX, i = hy * RBW + bx, x = hx / S, y = hy / S, cx = Math.floor(x), cy = Math.floor(y);
+    const cr = Math.abs(fbm(x * 0.09 + 11, y * 0.09 + 5) - 0.5), cm = vnoise(x * 0.035 + 2, y * 0.035);
+    if (cr < 0.0035 && cm > 0.64) crackW[i] = 1;
+    if (y > WALL.y1 - 10 && y <= WALL.y1 + 1 && fbm(x * 0.15, y * 0.3) > 0.62 + (WALL.y1 - y) * 0.012) moss[i] = 1;
+    const fc = Math.abs(fbm(x * 0.07 + 3, y * 0.18 + 1) - 0.5);
+    if (fc < 0.0045 && vnoise(x * 0.05, y * 0.1 + 4) > 0.6) crackF[i] = 1;
+    const g = hash(cx * 2.1, cy * 3.3);                                     // grit in 2x2 clusters, never lone px
+    grit[i] = g > 0.994 ? 2 : g < 0.003 ? 1 : 0;
+  }
+  return (WF = { crackW, crackF, moss, grit });
+}
+
+// Final render-pixel pass: wear and contact that only exist at the finer grid.
+// Contact occlusion goes to the normal buffer's open-ness byte (the shader dims fill light by it, key light less);
+// cracks, moss, rust and grit are material and stay in albedo. No outlines: edges are bevels the lamps light.
+export function weather(k, opt = {}) {
+  const { alb, emi, nrm } = k, F = wearFields();
+  const NN = RBW * RH, ty = new Uint8Array(NN);
+  for (let i = 0; i < NN; i++) ty[i] = alb[i * 4 + 3];
+  const drips = opt.drips || [];
+  const occ = (i, v) => { const j = i * 4 + 3; const b = Math.round(255 * v); if (b < nrm[j]) nrm[j] = b; };
+  for (let hy = 1; hy < RH - 1; hy++) for (let bx = 1; bx < RBW - 1; bx++) {
+    const hx = bx - OX, i = hy * RBW + bx, t = ty[i], o = i * 4;
+    if (t === T.SKY || t === T.PUDDLE || (emi[o] | emi[o + 1] | emi[o + 2] | emi[o + 3])) continue;
+    let kk = 1, tint = null, tintA = 0;
+    if (t === T.BACK) {
+      // contact: things mounted on the wall shade it below and to the right (lamps hang high)
+      for (let d = 1; d <= 6; d++) { const j = i - d * RBW - (d >> 1); if (j > 0 && ty[j] === T.OBJ) { occ(i, 0.45 + 0.55 * (d / 7)); break; } }
+      if (F.crackW[i]) { kk = 0.72; occ(i, 0.7); }
+      if (F.moss[i]) { tint = PAL.moss; tintA = 0.45; }
+      if (drips.length && hy < 60 * S) {
+        const x = hx / S, y = hy / S;
+        for (const dx of drips) { const ddx = x - dx[0]; if (ddx >= 0 && ddx < dx[2] && y > dx[1] && y < dx[1] + dx[3] * (0.6 + 0.4 * hash(Math.floor(x), 7))) { tint = PAL.rust; tintA = 0.55 * (1 - (y - dx[1]) / dx[3]); } }
+      }
+    } else if (t === T.FLOOR) {
+      for (let d = 1; d <= 5; d++) { const j = i - d * RBW; if (j > 0 && ty[j] === T.OBJ) { occ(i, 0.4 + 0.6 * (d / 6)); break; } }
+      if (F.crackF[i]) { kk = 0.7; occ(i, 0.7); }
+      if (F.grit[i] === 2) kk *= 1.3; else if (F.grit[i] === 1) kk *= 0.65;
+    } else if (t === T.OBJ) {
+      // crevice: an object px boxed in by other objects' edges stays open; one under an overhang of a different object darkens a little
+      if (ty[i - RBW] === T.OBJ && ty[i + RBW] !== T.OBJ && ty[i + RBW] !== T.SKY) occ(i, 0.8);
+      continue;
+    } else continue;
+    for (let c = 0; c < 3; c++) {
+      let v = alb[o + c] * kk;
+      if (tint) v = v * (1 - tintA) + tint[c] * (alb[o + c] / 110) * tintA;
+      alb[o + c] = v < 0 ? 0 : v > 255 ? 255 : v;
+    }
+  }
+  return k;
+}
+
+// Rust drips under the pipe-run brackets, shared by the rooms.
+export const PIPE_DRIPS = (() => { const d = []; for (let x = WALL.x0 + 6; x < WALL.x1; x += 34) d.push([x, 33, 1.5, 6 + ((x * 7) % 13)]); return d; })();
+
 // Radio room. st: { reel, lamp, slide, cabinetOpen, drive }
 export function paintRadio(st = {}) {
   const k = makeKit();
-  const { alb, emi, set, glow, rect, box, disc, ring, text, grain } = k;
+  const { alb, emi, px, set, glow, glowRect, fill, rect, box, disc, ring, line, cable, pipe, text, grain } = k;
   paintShell(k);
   // Left side wall: vertical riser pipe with a valve.
-  for (let y = 0; y < H; y++) { const le = leftEdge(y); for (let x = 33; x <= 37; x++) if (x < le - 1) set(x, y, PAL.steel, T.OBJ, [1.3, 1.1, 0.95, 0.75, 0.5][x - 33]); }
+  fill(33, 0, 37, H - 1, (x, y) => x < leftEdge(y) - 1 ? [PAL.steel, T.OBJ, 1, bandN((x + 0.25 - 33) / 5, true)] : null);
+  for (const cy of [30, 70, 104]) rect(32, cy, 38, cy + 1, PAL.steelDk, T.OBJ, (x, y) => y === cy ? 1.3 : 0.8);   // pipe clamps
   disc(35, 46, 2, PAL.coral, T.OBJ, 0.75); set(35, 46, PAL.steelDk, T.OBJ);
   doorway(k, 1); doorway(k, -1);
   // 3. Embrasure: deep concrete reveal around the window (window pixels become SKY).
@@ -218,8 +425,8 @@ export function paintRadio(st = {}) {
   set(158, 97, PAL.cream, T.OBJ, 0.6);
 
   // 8. Hanging lamp over the desk.
-  for (let y = 0; y <= 19; y++) set(136, y, PAL.black, T.OBJ);
-  for (let y = 19; y <= 25; y++) { const hw = 2 + (y - 19); for (let x = -hw; x <= hw; x++) set(136 + x, y, PAL.teal, T.OBJ, (x < 0 ? 1.25 : 0.85) * (y === 25 ? 0.6 : 1)); }
+  line(136.5, 0, 136.5, 19, PAL.black, T.OBJ, 1, 1); line(136, 0, 136, 19, PAL.steelDk, T.OBJ, 1.1, 1);
+  fill(130, 18, 142, 25, (x, y) => { const hw = 2.4 + (y - 18.5) * 0.95, dx = x + 0.5 / S - 136.5; if (y < 18.5 || Math.abs(dx) > hw) return null; return [PAL.teal, T.OBJ, y >= 25 ? 0.7 : 1, y >= 25 ? N.DOWN : norm3((dx / hw) * 0.8, -0.45, 0.6)]; });
   rect(133, 26, 139, 26, [255, 220, 170], T.OBJ); for (let x = 133; x <= 139; x++) glow(x, 26, 1, 255);
 
   // 9. Hand-drawn chart of the islands, and the room stencil.
@@ -303,10 +510,12 @@ export function paintRadio(st = {}) {
   for (let y = 42; y <= 47; y += 2) for (let x = 270; x <= 274; x++) set(x, y, PAL.steelDk, T.OBJ, 1.1);
 
   // 11. Puddle under the embrasure (shader reflects the room in it; emit.a = depth into the water).
-  for (let y = -8; y <= 8; y++) for (let x = -32; x <= 32; x++) {
-    const d = (x * x) / 1000 + (y * y) / 42 + (vnoise(x * 0.15 + 3, y * 0.5) - 0.5) * 0.55;
-    if (d < 1) { set(208 + x, 151 + y, PAL.floorDk, T.PUDDLE, 0.8); glow(208 + x, 151 + y, 3, Math.round(255 * Math.min(1, (1 - d) * 2.5))); }
-  }
+  fill(176, 143, 240, 159, (X, Y, hx, hy) => {
+    const x = X - 208, y = Y - 151, d = (x * x) / 1000 + (y * y) / 42 + (vnoise(x * 0.15 + 3, y * 0.5) - 0.5) * 0.55;
+    if (d >= 1) return null;
+    k.glowH(hx, hy, 3, Math.round(255 * Math.min(1, (1 - d) * 2.5)));
+    return [PAL.floorDk, T.PUDDLE, 0.8];
+  });
   // Service hatch in the floor (opens after the drive is taken). Closed it is just a steel plate.
   if (st.hatchOpen) {
     rect(44, 136, 72, 150, PAL.black, T.OBJ, () => 1.4);
@@ -322,18 +531,107 @@ export function paintRadio(st = {}) {
   }
   // Floor drain grate and a loose cable run in the foreground.
   for (let y = 164; y <= 168; y++) for (let x = 150; x <= 164; x++) set(x, y, (x + y) % 2 ? PAL.black : PAL.steelDk, T.FLOOR, y === 164 ? 1.4 : 1);
-  for (let x = 46; x < 150; x++) { const y = 171 + Math.sin(x * 0.07) * 2.5; set(x, y, PAL.black, T.FLOOR, 1.4); set(x, y - 1, PAL.steel, T.FLOOR, 0.55); }
+  for (let hx = 46 * S; hx < 150 * S; hx++) { const hy = Math.floor((171 + Math.sin(hx / S * 0.07) * 2.5) * S); px(hx, hy - 1, PAL.steel, T.FLOOR, 0.6); px(hx, hy, PAL.black, T.FLOOR, 1.5); px(hx, hy + 1, PAL.black, T.FLOOR, 1.1); }
   // 12. Foreground framing silhouettes: coiled cable bottom-left, crate bottom-right.
-  for (let y = 156; y < H; y++) for (let x = 0; x < 46; x++) {
+  fill(-MX, 156, 45, H - 1, (x, y) => {
     const dx = (x - 14) / 30, dy = (y - 176) / 16, d = dx * dx + dy * dy;
-    if (d < 1) { const ringk = 0.7 + 0.5 * Math.abs(Math.sin(Math.sqrt(d) * 14)); set(x, y, PAL.fg, T.OBJ, ringk * (y < 160 + Math.abs(dx) * 4 ? 1.6 : 1)); }
-  }
-  for (let y = 148; y < H; y++) for (let x = 288; x < W; x++) {
-    let k = y === 148 ? 2.0 : x === 288 ? 1.5 : 1;
-    if ((y - 148) % 9 === 0 && y > 148) k *= 0.6;
-    set(x, y, [40, 42, 34], T.OBJ, k * grain(0.5, 0.15)(x, y));
-  }
+    if (d >= 1) return null;
+    const ringk = 0.7 + 0.5 * Math.abs(Math.sin(Math.sqrt(d) * 14));
+    return [PAL.fg, T.OBJ, ringk * (y < 160 + Math.abs(dx) * 4 ? 1.6 : 1)];
+  });
+  crate(k, 288, 148);
   drawText('K4', 296, 156, (x, y) => set(x, y, PAL.olive, T.OBJ, 0.9));
-  return { alb, emi };
+  // Clutter: stopped clock, wiring from the rack, fire extinguisher and a hazard sign under the slide wall, floor litter.
+  wallClock(k, 131, 50, 5);
+  for (const cx of [70, 74, 96]) k.cable(cx, 31, cx + 2, 34, 0.5, PAL.black, T.OBJ, 2);
+  warnSign(k, 196, 101, 11, 'bolt');
+  extinguisher(k, 224, 103);
+  k.textH('RX-7  CH 1-3', 69, 108.5, PAL.cream, T.OBJ, 0.55);
+  debris(k, 84, 132, 260, 178, 46, 3);
+  weather(k, { drips: PIPE_DRIPS });
+  return k;
 }
 export const paintScene = paintRadio;
+
+// Wooden ammo crate at the frame edge (foreground), planks, nails and a stencil band.
+export function crate(k, x0, y0) {
+  const g = k.grain(0.5, 0.15);
+  k.fill(x0, y0, W - 1 + MX, H - 1, (x, y) => {
+    let kk = 1, n = N.FACE;
+    if (y < y0 + 1) n = N.UP; else if (x < x0 + 0.5) n = N.LEFT;
+    if ((y - y0) % 9 === 0 && y > y0) { kk *= 0.6; n = N.DOWN; } else if ((y - y0 - 0.5) % 9 === 0 && y > y0) n = N.UP;
+    kk *= 1 + (vnoise(x * 2.2, y * 0.25) - 0.5) * 0.25;                 // wood grain along the planks
+    if (((x - x0 - 2) % 9 === 0 || (x - x0 - 2.5) % 9 === 0) && (y - y0) % 9 > 1.5 && (y - y0) % 9 < 2.5) kk *= 1.6;   // nail heads
+    return [[40, 42, 34], T.OBJ, kk * g(x, y), n];
+  });
+}
+
+// ---------------- Props: background clutter that carries the world (not hotspots) ----------------
+export function extinguisher(k, x, y) {                    // (x, y) = top-left of the cylinder, 5 x 14 game px
+  const red = [176, 46, 36];
+  k.pipe(x, y + 2, x + 4, y + 15, red, T.OBJ, true);
+  k.rect(x, y + 6, x + 4, y + 8, PAL.cream, T.OBJ, (xx) => 0.75 + 0.35 * Math.max(0, 1 - Math.abs((xx - x) / 5 - 0.32) * 1.7));
+  k.textH('CO2', x + 0.6, y + 6.4, PAL.black, T.OBJ, 1);
+  k.rect(x + 1, y, x + 3, y + 1, PAL.black, T.OBJ, (xx, yy) => yy === y ? 1.6 : 1);       // valve
+  k.rect(x + 3, y - 1, x + 6, y - 1, PAL.steelDk, T.OBJ, () => 1.2);                     // lever
+  k.cable(x + 4, y + 1, x + 6, y + 12, 1.5, PAL.black, T.OBJ, 2);                         // hose
+  k.rect(x - 1, y + 4, x + 5, y + 4, PAL.steelDk, T.OBJ, () => 1.0);                      // wall bracket
+}
+export function warnSign(k, x, y, w = 12, glyph = 'bolt') {  // yellow triangle, apex at (x + w/2, y)
+  const h = w * 0.86;
+  k.fill(x - 1, y - 1, x + w + 1, y + h + 1, (xx, yy) => {
+    const u = (yy - y) / h; if (u < 0 || u > 1) return null;
+    const half = u * w / 2, dx = Math.abs(xx + 0.25 - (x + w / 2));
+    if (dx > half + 0.6) return null;
+    const edge = dx > half - 0.6 || u > 1 - 1.2 / h;
+    return edge ? [PAL.black, T.OBJ, 1.2] : [[214, 172, 52], T.OBJ, 0.95 + hash(xx, yy) * 0.1];
+  });
+  const cx = x + w / 2;
+  if (glyph === 'bolt') { k.line(cx + 1, y + h * 0.35, cx - 1, y + h * 0.62, PAL.black, T.OBJ, 1, 2); k.line(cx - 1, y + h * 0.62, cx + 1.2, y + h * 0.62, PAL.black, T.OBJ, 1, 1); k.line(cx + 1.2, y + h * 0.62, cx - 0.6, y + h * 0.88, PAL.black, T.OBJ, 1, 2); }
+  else { k.line(cx, y + h * 0.35, cx, y + h * 0.7, PAL.black, T.OBJ, 1, 2); k.px(Math.floor(cx * S), Math.floor((y + h * 0.82) * S), PAL.black, T.OBJ); k.px(Math.floor(cx * S), Math.floor((y + h * 0.82) * S) + 1, PAL.black, T.OBJ); }
+}
+export function wallClock(k, cx, cy, r, hh = 4.8, mm = 47) {   // stopped clock
+  k.disc(cx, cy, r + 1, PAL.steelDk, T.OBJ, 1.0);
+  k.disc(cx, cy, r, PAL.cream, T.OBJ, 0.85);
+  for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2, rr = r - 0.8; k.px(Math.floor((cx + 0.5 + Math.cos(a) * rr) * S), Math.floor((cy + 0.5 + Math.sin(a) * rr) * S), PAL.black, T.OBJ, 1); }
+  const hand = (a, len, w) => k.line(cx + 0.5, cy + 0.5, cx + 0.5 + Math.cos(a) * len, cy + 0.5 + Math.sin(a) * len, PAL.black, T.OBJ, 1, w);
+  hand((hh / 12) * Math.PI * 2 - Math.PI / 2, r * 0.5, 2); hand((mm / 60) * Math.PI * 2 - Math.PI / 2, r * 0.8, 1);
+  k.ring(cx, cy, r + 1, PAL.steelLt, T.OBJ, 0.9);
+}
+export function shelf(k, x0, x1, y, items) {                // wall shelf with brackets; items = [[x, w, h, colour, kind]]
+  k.box(x0, y, x1, y + 1, PAL.wood, T.OBJ, 0.1);
+  for (const bx of [x0 + 2, x1 - 3]) k.line(bx, y + 1.5, bx + 2, y + 4, PAL.steelDk, T.OBJ, 1, 1);
+  for (const [x, w, h, c, kind] of items) {
+    if (kind === 'can') { k.pipe(x, y - h, x + w - 1, y - 1, c, T.OBJ, true); k.rect(x, y - h, x + w - 1, y - h, PAL.steelLt, T.OBJ, () => 0.9); }
+    else if (kind === 'helmet') k.fill(x, y - h, x + w, y - 1, (xx, yy) => { const dx = (xx - x - w / 2) / (w / 2), dy = (yy - y + 0.5) / h; return dx * dx + dy * dy < 1 ? [c, T.OBJ, 0.7 + 0.5 * Math.max(0, -dx * 0.6 - dy * 0.5)] : null; });
+    else { k.box(x, y - h, x + w - 1, y - 1, c, T.OBJ, 0.08); k.rect(x, y - h + 2, x + w - 1, y - h + 2, PAL.cream, T.OBJ, () => 0.7); }   // binder
+  }
+}
+export function calendar(k, x, y) {                          // 1960s wall calendar, one month, days crossed off
+  k.rect(x, y, x + 13, y + 17, PAL.paper, T.OBJ, (xx, yy) => (0.92 + hash(xx, yy) * 0.08) * (yy === y ? 0.8 : 1));
+  k.rect(x, y, x + 13, y + 5, [150, 70, 56], T.OBJ, (xx, yy) => 0.85 + hash(xx, yy) * 0.1);
+  k.textH('NOV', x + 1.5, y + 1.2, PAL.cream, T.OBJ, 1);
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 6; c++) {
+    const hx = Math.round((x + 1 + c * 2) * S), hy = Math.round((y + 7 + r * 2.5) * S);
+    k.px(hx, hy, PAL.black, T.OBJ, 1.4); k.px(hx + 1, hy, PAL.black, T.OBJ, 1.4);
+    if (r * 6 + c < 17) { k.px(hx - 1, hy - 1, [170, 40, 30], T.OBJ, 1); k.px(hx + 2, hy + 1, [170, 40, 30], T.OBJ, 1); k.px(hx, hy, [170, 40, 30], T.OBJ, 1); k.px(hx + 1, hy + 1, [170, 40, 30], T.OBJ, 1); }
+  }
+  k.px(Math.round((x + 6.5) * S), Math.round((y - 0.5) * S), PAL.steelLt, T.OBJ, 1.2);
+}
+export function junction(k, x, y, w = 8, h = 7, upTo = 31) {  // grey junction box with conduit up to the cable tray
+  k.pipe(x + w / 2 - 0.5, upTo, x + w / 2 + 0.5, y - 1, PAL.steel, T.OBJ, true);
+  k.box(x, y, x + w, y + h, [84, 92, 98], T.OBJ, 0.08);
+  k.textH('JB', x + 1.5, y + 1.5, PAL.cream, T.OBJ, 0.8);
+  for (const [sx, sy] of [[x + 1, y + h - 1], [x + w - 1, y + h - 1]]) k.px(Math.round(sx * S), Math.round(sy * S), PAL.steelLt, T.OBJ, 1.2);
+}
+// Scattered floor litter in a box: paper scraps, bolts, butts, grit. Deterministic per seed.
+export function debris(k, x0, y0, x1, y1, n, seed = 1) {
+  for (let i = 0; i < n; i++) {
+    const x = x0 + hash(i, seed) * (x1 - x0), y = y0 + hash(seed, i) * (y1 - y0), kind = hash(i + seed, i * 3) * 10;
+    const hx = Math.floor(x * S), hy = Math.floor(y * S);
+    if (kind < 2.5) { const w = 2 + Math.floor(hash(i, 7) * 4), h = 1 + Math.floor(hash(7, i) * 2); for (let a = 0; a < w; a++) for (let b = 0; b < h; b++) k.px(hx + a + (b ? 1 : 0), hy + b, PAL.paper, T.FLOOR, 0.62 + hash(a, b + i) * 0.1); k.px(hx, hy + h, PAL.black, T.FLOOR, 1.2); }
+    else if (kind < 5) { k.px(hx, hy, PAL.steelLt, T.FLOOR, 0.9); k.px(hx + 1, hy, PAL.steelDk, T.FLOOR, 1); }
+    else if (kind < 6) { k.px(hx, hy, PAL.cream, T.FLOOR, 0.8); k.px(hx + 1, hy, PAL.cream, T.FLOOR, 0.75); k.px(hx + 2, hy, [170, 110, 60], T.FLOOR, 0.8); }
+    else { k.px(hx, hy, PAL.floorDk, T.FLOOR, 0.7 + hash(i, 3) * 0.6); }
+  }
+}
