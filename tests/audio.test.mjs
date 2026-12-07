@@ -18,3 +18,14 @@ test('part one is fully voiced: entry and radio room lines, items, and the duty 
   for (const t of texts) assert.ok(m.vo[t], 'no recording for: ' + t);
   for (const t of texts) assert.ok(m.vo[t].d > 1 && m.vo[t].d < 12, 'odd length for: ' + t);
 });
+
+test('the whole chapter is voiced: every BIT, hint and Harbor line (relay printouts stay text)', () => {
+  const texts = Object.entries(LINES).filter(([k]) => !k.startsWith('relay')).flatMap(([, v]) => [].concat(v))
+    .concat(VOICE.duty, VOICE.harbor || []).filter(t => typeof t === 'string');
+  const missing = texts.filter(t => !m.vo[t]);
+  assert.deepEqual(missing, []);
+});
+
+test('every room has a music track', () => {
+  for (const r of ['entry', 'radio', 'guard', 'coast']) assert.ok(m.music[r], r);
+});

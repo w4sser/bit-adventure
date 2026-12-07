@@ -7,11 +7,14 @@ import * as G from './game.js';
 import { portrait, icon, toCanvas } from './art2d.js';
 import { tuner, rotary, morse, closePanel, panelOpen } from './ui.js';
 import * as A from './audio.js';
+import { track } from './telemetry.js';
+/* global __RELEASE__ */
+const RELEASE = typeof __RELEASE__ !== 'undefined' && __RELEASE__;
 
 const $ = id => document.getElementById(id);
 const canvas = $('view'), sayEl = $('say'), sayText = $('sayText'), sayName = $('sayName'), faceCv = $('face'), lblEl = $('lbl'), fpsEl = $('fps');
 const invEl = $('inv'), selEl = $('sel'), fadeEl = $('fade'), endEl = $('end'), menuBtn = $('menuBtn'), menuEl = $('menu'), titleEl = $('title');
-const params = new URLSearchParams(location.search);
+const params = new URLSearchParams(RELEASE ? location.search.replace(/[?&](?!fresh\b)[^&]*/g, '') : location.search);   // release: only ?fresh, no debug jumps
 const SAVE_KEY = 'bitadv.k4.v2';
 
 // ---------------- WebGL ----------------
@@ -78,7 +81,7 @@ function paintRoom() {
 }
 function loadRoom() {
   hotspots = ROOMS[s.room].hotspots;
-  A.setMusic({ ante: 'entry', radio: 'radio', guard: 'entry' }[s.room] || null);
+  A.setMusic({ ante: 'entry', radio: 'radio', guard: 'guard', coast: 'coast' }[s.room] || null);
   gl.uniform1i(U.uRoom, s.room === 'ante' ? 0 : s.room === 'radio' ? 1 : s.room === 'coast' ? 3 : 2);
   paintRoom();
 }
@@ -175,7 +178,7 @@ function pump(now) {
     if (e.ui === 'morse') { openMorse(); return; }
     if (e.hatch) { s.f.hatchOpen = true; paintRoom(); }
     if (e.exit) { goCoast(); return; }
-    if (e.end) { showEnd(); return; }
+    if (e.end) { track.end(s.playMs); showEnd(); return; }
   }
 }
 function openTuner() {
@@ -249,7 +252,7 @@ document.addEventListener('keydown', e => { if (e.key === 'h') play(G.askBit(s))
 
 // ---------------- menu, ending ----------------
 menuBtn.addEventListener('click', () => { menuEl.hidden = !menuEl.hidden; menuEl.querySelector('.restart').textContent = 'Restart'; });
-menuEl.querySelector('.hint').addEventListener('click', () => { menuEl.hidden = true; play(G.askBit(s)); });
+menuEl.querySelector('.hint').addEventListener('click', () => { menuEl.hidden = true; track.hint(G.goal(s), s.playMs); play(G.askBit(s)); });
 menuEl.querySelector('.restart').addEventListener('click', e => {
   if (e.target.textContent !== 'Sure? Tap again') { e.target.textContent = 'Sure? Tap again'; return; }
   restart();
@@ -258,7 +261,7 @@ menuEl.querySelector('.close').addEventListener('click', () => { menuEl.hidden =
 const sndBtn = menuEl.querySelector('.snd');
 const sndLabel = () => { sndBtn.textContent = A.soundOn() ? 'Sound: on' : 'Sound: off'; };
 sndLabel(); sndBtn.addEventListener('click', () => { A.unlock(); A.setSound(!A.soundOn()); sndLabel(); });
-menuEl.querySelector('.ver').addEventListener('click', () => save());   // same save key: the other version picks up where you are
+menuEl.querySelector('.ver')?.addEventListener('click', () => save());   // same save key: the other version picks up where you are
 function restart() { try { localStorage.removeItem(SAVE_KEY); } catch { /* ignore */ } location.replace(location.pathname); }
 function showEnd() {
   rt.ended = true; save();
@@ -280,14 +283,24 @@ else if (!params.has('quiet')) {
   const intro = fresh || !s.visited[s.room];
   const startEl = $('start'); startEl.querySelector('button').textContent = intro ? 'Start' : 'Continue';
   startEl.hidden = false;
+  // iPhone Safari cannot go full screen from a page; a home-screen install runs without the browser around it.
+  const iosBrowser = /iPhone|iPod/.test(navigator.userAgent) && !navigator.standalone;
+  if (iosBrowser) startEl.querySelector('small').textContent = 'For full screen: Share, then Add to Home Screen';
   startEl.addEventListener('click', () => {
     A.unlock(); startEl.hidden = true;
+    track.start(intro, G.goal(s), s.playMs);
+    // Android and desktop: full screen + landscape lock, on this tap (browsers allow it only from a gesture).
+    const el = document.documentElement;
+    if (matchMedia('(pointer: coarse)').matches && el.requestFullscreen && !document.fullscreenElement) {
+      el.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape')).catch(() => {}).finally(() => setTimeout(layout, 300));
+    }
     if (intro) play(G.enterRoom(s, s.room).filter(e => !e.go));
   }, { once: true });
 }
 function frame(ms) {
   const now = ms / 1000, dt = Math.min(0.05, now - last); last = now;
   if (!rt.ended && !document.hidden) { s.playMs += dt * 1000; saveT += dt; if (saveT > 5) { saveT = 0; save(); } }
+  track.goal(G.goal(s), s.playMs);
   const op = rt.op;
   if (op.walk) {
     const dx = op.tx - op.x, dy = op.ty - op.y, d = Math.hypot(dx, dy);
@@ -314,3 +327,5 @@ function frame(ms) {
 }
 window.__bitadv = { s, rt, ROOMS, toClient, get hotspots() { return hotspots; }, G };
 requestAnimationFrame(frame);
+track.boot();
+document.addEventListener('visibilitychange', () => { if (document.hidden) track.leave(s.playMs); });
