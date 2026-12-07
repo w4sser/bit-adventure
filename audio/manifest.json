@@ -283,10 +283,184 @@
   "Confirm on two-four-seven. If you can hear this, the relay is still yours. Keep it.": {
    "f": "vo/duty_duty_3.mp3",
    "d": 6.37
+  },
+  "The guard room. Everything here was put away properly, except the phone.": {
+   "f": "vo/bit_introGuard_1.mp3",
+   "d": 4.94
+  },
+  "Off the hook since the evacuation. Hung up now. The line can breathe.": {
+   "f": "vo/bit_hangUp_1.mp3",
+   "d": 4.75
+  },
+  "On the hook. As it should be.": {
+   "f": "vo/bit_handsetOn_1.mp3",
+   "d": 2.06
+  },
+  "Off the hook. Nothing gets through a line that is already busy.": {
+   "f": "vo/bit_phoneBusy_1.mp3",
+   "d": 3.87
+  },
+  "It rang somewhere empty.": {
+   "f": "vo/bit_wrongNumber_1.mp3",
+   "d": 1.72
+  },
+  "Wrong extension. Somewhere a desk is ringing for nobody.": {
+   "f": "vo/bit_wrongNumber_2.mp3",
+   "d": 3.89
+  },
+  "Someone answered. I had almost forgotten what that feels like.": {
+   "f": "vo/bit_harborAfter_1.mp3",
+   "d": 3.84
+  },
+  "A slide and a Morse key. Both in the radio room. Of course they are.": {
+   "f": "vo/bit_harborHint_1.mp3",
+   "d": 4.47
+  },
+  "EXT 24, stencilled under the phone. Nobody here trusted memory.": {
+   "f": "vo/bit_ext_1.mp3",
+   "d": 5.36
+  },
+  "HARBOR. Coast watch intercom. It talks when it is called, not before.": {
+   "f": "vo/bit_intercom_1.mp3",
+   "d": 5.3
+  },
+  "Duty log. Last entry: 'Holding.' Then nothing. Then us.": {
+   "f": "vo/bit_log_1.mp3",
+   "d": 5.33
+  },
+  "Key hooks, all empty. Everyone took their key. Nobody took the radio room.": {
+   "f": "vo/bit_keys_1.mp3",
+   "d": 5.41
+  },
+  "DUTY. Her coat is still here. She left in a hurry, or she meant to come back.": {
+   "f": "vo/bit_locker_1.mp3",
+   "d": 5.62
+  },
+  "Made with hospital corners. The evacuation was orderly, then.": {
+   "f": "vo/bit_bunk_1.mp3",
+   "d": 4.13
+  },
+  "Mid-sentence, and now the rest.": {
+   "f": "vo/bit_ending1_1.mp3",
+   "d": 2.77
+  },
+  "We answered. Late, but we answered.": {
+   "f": "vo/bit_ending2_1.mp3",
+   "d": 3.08
+  },
+  "A service hatch just gave. The station has decided we can leave.": {
+   "f": "vo/bit_hatchOpen_1.mp3",
+   "d": 4.15
+  },
+  "I'm glad you brought me.": {
+   "f": "vo/bit_leaving_1.mp3",
+   "d": 1.31
+  },
+  "Still open. We are not going back in tonight.": {
+   "f": "vo/bit_hatchOut_1.mp3",
+   "d": 2.98
+  },
+  "The radio room will want power. That fuse board has opinions about where power goes.": {
+   "f": "vo/bit_hint_fuse_1.mp3",
+   "d": 5.22
+  },
+  "Read the note. Move the BENCH fuse into the RADIO slot.": {
+   "f": "vo/bit_hint_fuse_2.mp3",
+   "d": 3.76
+  },
+  "RADIO is fed. Something in the radio room still has to say yes.": {
+   "f": "vo/bit_hint_power_1.mp3",
+   "d": 4.39
+  },
+  "The MAIN breaker, left wall of the radio room. Throw it.": {
+   "f": "vo/bit_hint_power_2.mp3",
+   "d": 3.87
+  },
+  "The receiver is close to something. A number in this room keeps getting underlined.": {
+   "f": "vo/bit_hint_tune_1.mp3",
+   "d": 4.86
+  },
+  "Tune the receiver to two-four-seven. The clipboard says so twice.": {
+   "f": "vo/bit_hint_tune_2.mp3",
+   "d": 4.23
+  },
+  "The deck has one reel. Tape is a two-reel business.": {
+   "f": "vo/bit_hint_reel_1.mp3",
+   "d": 3.84
+  },
+  "The cable spool on the entry workbench is a tape reel. Bring it.": {
+   "f": "vo/bit_hint_reel_2.mp3",
+   "d": 3.94
+  },
+  "Everything is in place. Let it play.": {
+   "f": "vo/bit_hint_tape_1.mp3",
+   "d": 2.64
+  },
+  "Tap the tape deck and listen to the duty log.": {
+   "f": "vo/bit_hint_tape_2.mp3",
+   "d": 2.64
+  },
+  "The guard room phone. A line cannot ring while it is busy.": {
+   "f": "vo/bit_hint_hangup_1.mp3",
+   "d": 3.92
+  },
+  "Hang up the receiver first. Then dial.": {
+   "f": "vo/bit_hint_hangup_2.mp3",
+   "d": 2.59
+  },
+  "The duty log named an extension.": {
+   "f": "vo/bit_hint_dial_1.mp3",
+   "d": 2.22
+  },
+  "Dial 24 on the guard room phone.": {
+   "f": "vo/bit_hint_dial_2.mp3",
+   "d": 2.66
+  },
+  "Harbor wants a slide. The projector needs a lamp. Someone kept a spare.": {
+   "f": "vo/bit_hint_lamp_1.mp3",
+   "d": 4.94
+  },
+  "The spare LAMP is clipped in the fuse board in the entry. Put it in the projector.": {
+   "f": "vo/bit_hint_lamp_2.mp3",
+   "d": 4.57
+  },
+  "Compare the dots on the wall with the card on the cabinet.": {
+   "f": "vo/bit_hint_morse_1.mp3",
+   "d": 3.21
+  },
+  "Dot dot dot, dot, dot dash. S, E, A. Key SEA.": {
+   "f": "vo/bit_hint_morse_2.mp3",
+   "d": 5.93
+  },
+  "The cabinet is open. Something in there is ours now.": {
+   "f": "vo/bit_hint_drive_1.mp3",
+   "d": 3.47
+  },
+  "Take the Encrypted Drive from the cabinet.": {
+   "f": "vo/bit_hint_drive_2.mp3",
+   "d": 2.43
+  },
+  "We are done here. The sea can have the rest of the evening.": {
+   "f": "vo/bit_hint_end_1.mp3",
+   "d": 3.11
+  },
+  "Harbor. …K-4? K-4 has been quiet for a long time.": {
+   "f": "vo/harbor_harbor_1.mp3",
+   "d": 4.88
+  },
+  "Authenticate visually. Project the shift slide, key the letters.": {
+   "f": "vo/harbor_harbor_2.mp3",
+   "d": 3.97
+  },
+  "Harbor standing by. Key the letters.": {
+   "f": "vo/harbor_harborStandby_1.mp3",
+   "d": 2.3
   }
  },
  "music": {
   "entry": "music/entry.mp3",
-  "radio": "music/radio.mp3"
+  "radio": "music/radio.mp3",
+  "guard": "music/guard.mp3",
+  "coast": "music/coast.mp3"
  }
 }

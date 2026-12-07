@@ -1,17 +1,23 @@
 // Voice-over and music (Web Audio). Browsers keep audio locked until the first tap, so the game starts
 // behind a Start button that unlocks it. Lines without a recording simply play as text, as before.
 // audio/manifest.json: { vo: { "<line text>": { f: "vo/x.mp3", d: seconds } }, music: { name: "music/x.mp3" } }
-const BASE = new URL('../audio/', import.meta.url).href;
+/* global __AUDIO__, __AUDIO_BASE__ */
+// Release builds embed the manifest and ship the files under hashed names, lightly scrambled (XOR with a key),
+// so the folder is neither a browsable list of lines nor a set of playable MP3s. Dev builds read audio/ as is.
+const EMB = typeof __AUDIO__ !== 'undefined' ? __AUDIO__ : null;
+const BASE = new URL(typeof __AUDIO_BASE__ !== 'undefined' ? __AUDIO_BASE__ : '../audio/', import.meta.url).href;
 const PREF = 'bitadv.sound';
 let ctx = null, master = null, musicBus = null, voBus = null, manifest = null;
 let on = (() => { try { return localStorage.getItem(PREF) !== 'off'; } catch { return true; } })();
 const buffers = new Map();
 let voSrc = null, voToken = 0, want = null, track = null;
 
-export const ready = fetch(BASE + 'manifest.json').then(r => r.ok ? r.json() : null).then(m => { manifest = m; }).catch(() => {});
+export const ready = EMB ? Promise.resolve().then(() => { manifest = EMB; })
+  : fetch(BASE + 'manifest.json').then(r => r.ok ? r.json() : null).then(m => { manifest = m; }).catch(() => {});
+const unscramble = b => { if (!EMB) return b; const u = new Uint8Array(b), k = EMB.k; for (let i = 0; i < u.length; i++) u[i] ^= k.charCodeAt(i % k.length); return b; };
 
 function load(path) {
-  if (!buffers.has(path)) buffers.set(path, fetch(BASE + path).then(r => r.arrayBuffer()).then(b => ctx.decodeAudioData(b)).catch(() => null));
+  if (!buffers.has(path)) buffers.set(path, fetch(BASE + path).then(r => r.arrayBuffer()).then(b => ctx.decodeAudioData(unscramble(b))).catch(() => null));
   return buffers.get(path);
 }
 
