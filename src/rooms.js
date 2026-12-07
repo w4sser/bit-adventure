@@ -259,6 +259,23 @@ export function paintCoast() {
     const sx = Math.floor(x / 22 + vnoise(y * 0.05, 1) * 2), sy = Math.floor(y / 9);
     return [c, T.FLOOR, kk * gs(x, y), jt < 0.012 ? N.FLOOR : [N.FLOOR[0] + (hash(sx, sy) - 0.5) * 0.4, N.FLOOR[1] + (hash(sy, sx) - 0.5) * 0.3, N.FLOOR[2]]];
   });
+  // Pines: ragged layered branches. The treeline grows behind the bunker (rooted below its roof, painted first so the
+  // concrete hides the trunks); a few more stand on the right shore.
+  const pine = (cx, base, h, wf = 1, col = [22, 30, 32]) => {
+    fill(cx - 10 * wf, base - h - 1, cx + 10 * wf, Math.min(H - 1, base + 7), (x, y) => {
+      const dx = x + 0.25 - cx;
+      if (y >= base) return Math.abs(dx) < 0.75 ? [[28, 24, 22], T.OBJ, 1, dx < 0 ? N.LEFT : N.RIGHT] : null;   // trunk
+      const t = (base - y) / h; if (t > 1) return null;
+      const tier = (t * 7) % 1;                                                                           // branch tiers droop
+      const hw = (1 - t) * 7.5 * wf * (0.55 + 0.45 * tier) + (vnoise(x * 1.7, y * 1.3) - 0.5) * 2.2 + (y > base - 6 ? -3 : 0);
+      if (Math.abs(dx) > Math.max(hw, 0.6)) return null;
+      const needle = 0.9 + hash(Math.floor(x), Math.floor(y * 2)) * 0.2;
+      return [col, T.OBJ, needle * (tier < 0.18 ? 0.8 : 1), tier < 0.18 ? N.DOWN : domeN(Math.max(-1, Math.min(1, dx / Math.max(hw, 1))) * 0.9, -0.3)];
+    });
+  };
+  // two rows: the far one hazier (bluer, lighter) and denser, so the trees read as forest standing well behind the roof
+  for (let i = 0; i < 13; i++) { const x = -46 + i * 9.5 + (hash(i, 31) - 0.5) * 5; pine(x, 92, 44 + hash(i, 32) * 16, 1.5, [44, 46, 64]); }
+  for (let i = 0; i < 8; i++) { const x = -40 + i * 15 + (hash(i, 33) - 0.5) * 6; pine(x, 98, 50 + hash(i, 34) * 18, 1.7, [26, 31, 40]); }
   // K-4 bunker: a low concrete mass, not a house. Service hatch open at grade.
   const gb = grain(0.4, 0.1);
   fill(-MX, 72, 95, 147, (x, y) => {
@@ -297,20 +314,7 @@ export function paintCoast() {
     if (d < 1) glowH(hx, hy, 1, Math.round(230 * (1 - d)));
   }
 
-  // Pines: ragged layered branches, a cluster behind the bunker and two on the right shore.
-  const pine = (cx, base, h) => {
-    fill(cx - 10, base - h - 1, cx + 10, Math.min(H - 1, base + 7), (x, y) => {
-      const dx = x + 0.25 - cx;
-      if (y >= base) return Math.abs(dx) < 0.75 ? [[28, 24, 22], T.OBJ, 1, dx < 0 ? N.LEFT : N.RIGHT] : null;   // trunk
-      const t = (base - y) / h; if (t > 1) return null;
-      const tier = (t * 7) % 1;                                                                           // branch tiers droop
-      const hw = (1 - t) * 7.5 * (0.55 + 0.45 * tier) + (vnoise(x * 1.7, y * 1.3) - 0.5) * 2.2 + (y > base - 6 ? -3 : 0);
-      if (Math.abs(dx) > Math.max(hw, 0.6)) return null;
-      const needle = 0.9 + hash(Math.floor(x), Math.floor(y * 2)) * 0.2;
-      return [[22, 30, 32], T.OBJ, needle * (tier < 0.18 ? 0.8 : 1), tier < 0.18 ? N.DOWN : domeN(Math.max(-1, Math.min(1, dx / Math.max(hw, 1))) * 0.9, -0.3)];
-    });
-  };
-  pine(14, 66, 32); pine(4, 74, 22); pine(30, 72, 18); pine(-14, 70, 28); pine(-36, 74, 24); pine(300, 140, 26); pine(312, 144, 18); pine(334, 142, 22); pine(352, 146, 16);
+  pine(300, 140, 26); pine(312, 144, 18); pine(334, 142, 22); pine(352, 146, 16);
   // Foreground boulder, right: rounded granite with a lit top-left and a lichen patch.
   fill(262, 150, W - 1 + MX, H - 1, (x, y) => {
     const dx = (x - 294) / 28, dy = (y - 170) / 16 + (vnoise(x * 0.2, 3) - 0.5) * 0.15;

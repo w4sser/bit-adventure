@@ -102,9 +102,21 @@ vec3 coastSky(vec2 p){
     col += vec3(.45,.40,.28) * rb * (1.-k) * step(.5, h21(vec2(floor(p.x*.4), p.y+floor(uT*5.))));
   }
   // nearer skerry, mid island with the lighthouse, far right rock
-  float h1 = 4.2*(1.-sq((p.x-188.)/18.)), h2 = 6.5*(1.-sq((p.x-236.)/16.)), h3 = 3.2*(1.-sq((p.x-278.)/12.));
+  float h1 = 4.2*(1.-sq((p.x-188.)/18.)), h2 = 6.5*(1.-sq((p.x-236.)/16.)), h3 = 4.6*(1.-sq((p.x-284.)/17.));
   float hm = max(h1, max(h2, h3));
   if (p.y >= HORC - hm && p.y <= HORC) col = vec3(.18,.17,.28);
+  // radio telescope on the far rock (as on the title art): a tilted dish facing the west sky on a squat braced mount
+  vec3 tel = vec3(.20,.19,.30), face = vec3(.30,.28,.40), rim = mix(face, PEACH, .45);
+  vec2 tb = vec2(284., HORC - 4.3);
+  float ty = tb.y - p.y, hw = 3.4 - ty*.32;
+  if (ty > -.5 && ty < 6.5 && abs(p.x - tb.x) < hw) col = (abs(fract(ty*.34) - .5) < .12) ? tel*.8 : tel;          // mount, with cross members
+  if (abs(p.x - tb.x) < .7 && ty >= 6.5 && ty < 9.5) col = tel;                                                       // yoke
+  vec2 ax = normalize(vec2(-.6, -.8)), pr = vec2(-ax.y, ax.x), dd = p - vec2(283., HORC - 14.5);
+  float u = dot(dd, pr), v = dot(dd, ax);                                                                              // v along the dish axis
+  float eo = sq(u/7.6) + sq(v/2.7), ei = sq(u/6.5) + sq((v - .7)/1.9);
+  if (eo < 1.) col = ei < 1. ? (ei > .72 && u < 0. ? rim : face) : tel;                                               // back rim, then the bowl
+  if (abs(u) < .32 && v > .5 && v < 5.6) col = tel;                                                                   // feed strut
+  if (length(dd - ax*5.8) < .9) col = rim;                                                                            // feed horn
   // lighthouse tower
   if (abs(p.x-lh.x) <= 1. && p.y > lh.y && p.y < HORC - 1.) col = vec3(.28,.26,.36);
   if (abs(p.x-lh.x) <= 2. && p.y >= lh.y && p.y <= lh.y+2.) col = vec3(.32,.30,.40);
