@@ -7,7 +7,8 @@ export const FRAG = `#version 300 es
 precision highp float;
 precision highp int;
 uniform sampler2D uAlb, uEmi, uChr, uNrm;
-uniform int uView;  // 0 final, 1 light only (flat grey albedo), 2 normals
+uniform int uView;
+uniform float uM;   // visible margin past the 320-px frame on each side (game px); the textures hold MX = 48  // 0 final, 1 light only (flat grey albedo), 2 normals
 uniform float uT;
 uniform vec4 uLv;   // lamp cone, wall lamps, crt/dial, lever(0..1)
 uniform vec4 uOp;   // feet x, feet y, frame, facing
@@ -250,8 +251,8 @@ float bayer(ivec2 q){
 }
 
 void main(){
-  vec2 hp = vec2(floor(gl_FragCoord.x), 180.*S - 1. - floor(gl_FragCoord.y));
-  Q = ivec2(hp); PF = floor(hp / S);
+  vec2 hp = vec2(floor(gl_FragCoord.x) - uM*S, 180.*S - 1. - floor(gl_FragCoord.y));   // render px, x 0 = game x 0
+  Q = ivec2(hp) + ivec2(int(48.*S), 0); PF = floor(hp / S);
   vec2 p = (hp + .5) / S - .5;
   ivec2 q = Q;
   float typ = texelFetch(uAlb, q, 0).a;
@@ -320,7 +321,7 @@ void main(){
   // grade: soft shoulder, lifted navy shadows, vignette
   col = col * (1. + col/5.) / (1. + col);
   col = col * 1.25 + vec3(.010,.014,.030);
-  vec2 v = (p - vec2(160.,90.)) / vec2(200.,130.);
+  vec2 v = (p - vec2(160.,90.)) / vec2(200. + uM,130.);
   col *= 1. - dot(v,v)*.28;
   // ordered dither into a reduced colour ramp (the pixel-art finish)
   float L = 26.;

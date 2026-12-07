@@ -8,6 +8,9 @@ import { drawText } from './font.js';
 
 export const W = 320, H = 180;           // game pixels (hotspots, walking, characters)
 export const S = 2, RW = W * S, RH = H * S;   // render pixels
+// Wide screens (phones in landscape) see past the 320-px frame: rooms are painted MX game px wider on each side,
+// and the view shows as much of that margin as the screen's aspect needs. Game logic never leaves 0..W.
+export const MX = 48, BW = W + 2 * MX, RBW = BW * S, OX = MX * S;
 export const T = { BACK: 0, OBJ: 40, FLOOR: 85, PUDDLE: 170, SKY: 255 };
 export const VP = [160, 78];             // vanishing point
 export const WALL = { x0: 40, x1: 280, y0: 18, y1: 120 };
@@ -67,16 +70,18 @@ export function bandN(u, vertical) {
 // fills are rasterised per render pixel (fn receives fractional game coordinates), single dots are S x S blocks.
 // Buffers: alb (rgb material, a surface type), emi (emission channels), nrm (rgb normal, a = open-ness / AO, 255 open).
 export function makeKit() {
-  const alb = new Uint8Array(RW * RH * 4), emi = new Uint8Array(RW * RH * 4), nrm = new Uint8Array(RW * RH * 4);
+  const alb = new Uint8Array(RBW * RH * 4), emi = new Uint8Array(RBW * RH * 4), nrm = new Uint8Array(RBW * RH * 4);
+  // Render-pixel coordinates are relative to the game frame (x 0 = game x 0); the buffer starts OX to the left.
+  const out = (hx, hy) => hx < -OX || hy < 0 || hx >= RW + OX || hy >= RH, at = (hx, hy) => (hy * RBW + hx + OX) * 4;
   for (let i = 0; i < nrm.length; i += 4) { nrm[i] = 128; nrm[i + 1] = 128; nrm[i + 2] = 255; nrm[i + 3] = 255; }
-  const nput = (hx, hy, n) => { const i = (hy * RW + hx) * 4; nrm[i] = q(n[0]); nrm[i + 1] = q(n[1]); nrm[i + 2] = q(n[2]); };
+  const nput = (hx, hy, n) => { const i = at(hx, hy); nrm[i] = q(n[0]); nrm[i + 1] = q(n[1]); nrm[i + 2] = q(n[2]); };
   const px = (hx, hy, c, t, k = 1, n = N.FACE) => {
-    if (hx < 0 || hy < 0 || hx >= RW || hy >= RH) return;
-    const i = (hy * RW + hx) * 4;
+    if (out(hx, hy)) return;
+    const i = at(hx, hy);
     alb[i] = Math.min(255, c[0] * k); alb[i + 1] = Math.min(255, c[1] * k); alb[i + 2] = Math.min(255, c[2] * k); alb[i + 3] = t;
     nput(hx, hy, n);
   };
-  const glowH = (hx, hy, ch, v) => { if (hx < 0 || hy < 0 || hx >= RW || hy >= RH) return; emi[(hy * RW + hx) * 4 + ch] = v; };
+  const glowH = (hx, hy, ch, v) => { if (out(hx, hy)) return; emi[at(hx, hy) + ch] = v; };
   const set = (x, y, c, t, k = 1, n = N.FACE) => { const hx = Math.floor(x * S + 1e-6), hy = Math.floor(y * S + 1e-6); for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) px(hx + i, hy + j, c, t, k, n); };
   const glow = (x, y, ch, v) => { const hx = Math.floor(x * S + 1e-6), hy = Math.floor(y * S + 1e-6); for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) glowH(hx + i, hy + j, ch, v); };
   // Inclusive game-pixel rect, filled per render pixel.
@@ -141,8 +146,8 @@ export function makeKit() {
     }
   };
   const blend = (hx, hy, c, a) => {
-    if (hx < 0 || hy < 0 || hx >= RW || hy >= RH) return;
-    const i = (hy * RW + hx) * 4; for (let j = 0; j < 3; j++) alb[i + j] = alb[i + j] * (1 - a) + c[j] * a;
+    if (out(hx, hy)) return;
+    const i = at(hx, hy); for (let j = 0; j < 3; j++) alb[i + j] = alb[i + j] * (1 - a) + c[j] * a;
   };
   // Stencil text; on walls (T.BACK) it gets sprayed edges: soft overspray dots around each stroke.
   const text = (s, x, y, c, t, sc = 1, wear = 0.15) => drawText(s, x, y, (px_, py) => {
@@ -154,7 +159,7 @@ export function makeKit() {
   // Fine print: the 3x5 font in render pixels (labels, gauges, calendars).
   const textH = (s, x, y, c, t, k0 = 0.95) => drawText(s, Math.round(x * S), Math.round(y * S), (hx, hy) => px(hx, hy, c, t, k0));
   // Occlusion: darken the open-ness byte (0..1 multiplier), kept where already deeper.
-  const occ = (hx, hy, v) => { if (hx < 0 || hy < 0 || hx >= RW || hy >= RH) return; const i = (hy * RW + hx) * 4 + 3; nrm[i] = Math.min(nrm[i], Math.round(255 * v)); };
+  const occ = (hx, hy, v) => { if (out(hx, hy)) return; const i = at(hx, hy) + 3; nrm[i] = Math.min(nrm[i], Math.round(255 * v)); };
 
   return { alb, emi, nrm, px, nput, set, blend, textH, occ, glow, glowH, glowRect, fill, rect, box, disc, ring, line, cable, pipe, text, grain };
 }
@@ -174,7 +179,7 @@ function paintShellOnce(k) {
   const step = (a, b) => 1 + Math.round((hash(a * 7 + 1, b * 13 + 2) - 0.5) * 2.6) * 0.045;
   const tilt = (a, b, base, amt = 0.12) => norm3(base[0] + (hash(a, b + 9) - 0.5) * amt * 2, base[1] + (hash(a + 5, b) - 0.5) * amt * 2, base[2]);
   const ROWS = [120, 126, 137, 153, 176, 999];
-  for (let hy = 0; hy < RH; hy++) for (let hx = 0; hx < RW; hx++) {
+  for (let hy = 0; hy < RH; hy++) for (let hx = -OX; hx < RW + OX; hx++) {
     const x = hx / S, y = hy / S;
     const le = leftEdge(y), re = rightEdge(y);
     if (x < le || x >= re) {                                   // side walls: vertical strips
@@ -229,13 +234,13 @@ function paintShellOnce(k) {
     }
   }
   // Ceiling beam: a flat front with a down-facing soffit edge.
-  for (let hy = 2 * S; hy < 10 * S; hy++) for (let hx = 0; hx < RW; hx++) {
+  for (let hy = 2 * S; hy < 10 * S; hy++) for (let hx = -OX; hx < RW + OX; hx++) {
     const x = hx / S, y = hy / S;
     if (x < leftEdge(y) || x >= rightEdge(y)) continue;
     const n = hy < 2 * S + 2 ? N.UP : hy >= 10 * S - 2 ? N.DOWN : N.FACE;
     px(hx, hy, PAL.concreteDk, T.BACK, grain(0.4, 0.1)(x, y), n);
   }
-  for (let hx = 0; hx < RW; hx++) { const x = hx / S; if (x >= leftEdge(10) && x < rightEdge(10)) for (let j = 0; j < 3; j++) occ(hx, 10 * S + j, 0.5 + j * 0.15); }
+  for (let hx = -OX; hx < RW + OX; hx++) { const x = hx / S; if (x >= leftEdge(10) && x < rightEdge(10)) for (let j = 0; j < 3; j++) occ(hx, 10 * S + j, 0.5 + j * 0.15); }
 
   // 2. Pipe run and cable tray along the back wall.
   pipe(WALL.x0, 23, WALL.x1, 27, PAL.steel);
@@ -280,9 +285,9 @@ export function doorway(k, side, glowAmt = 70) {
 let WF = null;
 function wearFields() {
   if (WF) return WF;
-  const NN = RW * RH, crackW = new Uint8Array(NN), crackF = new Uint8Array(NN), moss = new Uint8Array(NN), grit = new Uint8Array(NN);
-  for (let hy = 0; hy < RH; hy++) for (let hx = 0; hx < RW; hx++) {
-    const i = hy * RW + hx, x = hx / S, y = hy / S, cx = Math.floor(x), cy = Math.floor(y);
+  const NN = RBW * RH, crackW = new Uint8Array(NN), crackF = new Uint8Array(NN), moss = new Uint8Array(NN), grit = new Uint8Array(NN);
+  for (let hy = 0; hy < RH; hy++) for (let bx = 0; bx < RBW; bx++) {
+    const hx = bx - OX, i = hy * RBW + bx, x = hx / S, y = hy / S, cx = Math.floor(x), cy = Math.floor(y);
     const cr = Math.abs(fbm(x * 0.09 + 11, y * 0.09 + 5) - 0.5), cm = vnoise(x * 0.035 + 2, y * 0.035);
     if (cr < 0.0035 && cm > 0.64) crackW[i] = 1;
     if (y > WALL.y1 - 10 && y <= WALL.y1 + 1 && fbm(x * 0.15, y * 0.3) > 0.62 + (WALL.y1 - y) * 0.012) moss[i] = 1;
@@ -299,17 +304,17 @@ function wearFields() {
 // cracks, moss, rust and grit are material and stay in albedo. No outlines: edges are bevels the lamps light.
 export function weather(k, opt = {}) {
   const { alb, emi, nrm } = k, F = wearFields();
-  const NN = RW * RH, ty = new Uint8Array(NN);
+  const NN = RBW * RH, ty = new Uint8Array(NN);
   for (let i = 0; i < NN; i++) ty[i] = alb[i * 4 + 3];
   const drips = opt.drips || [];
   const occ = (i, v) => { const j = i * 4 + 3; const b = Math.round(255 * v); if (b < nrm[j]) nrm[j] = b; };
-  for (let hy = 1; hy < RH - 1; hy++) for (let hx = 1; hx < RW - 1; hx++) {
-    const i = hy * RW + hx, t = ty[i], o = i * 4;
+  for (let hy = 1; hy < RH - 1; hy++) for (let bx = 1; bx < RBW - 1; bx++) {
+    const hx = bx - OX, i = hy * RBW + bx, t = ty[i], o = i * 4;
     if (t === T.SKY || t === T.PUDDLE || (emi[o] | emi[o + 1] | emi[o + 2] | emi[o + 3])) continue;
     let kk = 1, tint = null, tintA = 0;
     if (t === T.BACK) {
       // contact: things mounted on the wall shade it below and to the right (lamps hang high)
-      for (let d = 1; d <= 6; d++) { const j = i - d * RW - (d >> 1); if (j > 0 && ty[j] === T.OBJ) { occ(i, 0.45 + 0.55 * (d / 7)); break; } }
+      for (let d = 1; d <= 6; d++) { const j = i - d * RBW - (d >> 1); if (j > 0 && ty[j] === T.OBJ) { occ(i, 0.45 + 0.55 * (d / 7)); break; } }
       if (F.crackW[i]) { kk = 0.72; occ(i, 0.7); }
       if (F.moss[i]) { tint = PAL.moss; tintA = 0.45; }
       if (drips.length && hy < 60 * S) {
@@ -317,12 +322,12 @@ export function weather(k, opt = {}) {
         for (const dx of drips) { const ddx = x - dx[0]; if (ddx >= 0 && ddx < dx[2] && y > dx[1] && y < dx[1] + dx[3] * (0.6 + 0.4 * hash(Math.floor(x), 7))) { tint = PAL.rust; tintA = 0.55 * (1 - (y - dx[1]) / dx[3]); } }
       }
     } else if (t === T.FLOOR) {
-      for (let d = 1; d <= 5; d++) { const j = i - d * RW; if (j > 0 && ty[j] === T.OBJ) { occ(i, 0.4 + 0.6 * (d / 6)); break; } }
+      for (let d = 1; d <= 5; d++) { const j = i - d * RBW; if (j > 0 && ty[j] === T.OBJ) { occ(i, 0.4 + 0.6 * (d / 6)); break; } }
       if (F.crackF[i]) { kk = 0.7; occ(i, 0.7); }
       if (F.grit[i] === 2) kk *= 1.3; else if (F.grit[i] === 1) kk *= 0.65;
     } else if (t === T.OBJ) {
       // crevice: an object px boxed in by other objects' edges stays open; one under an overhang of a different object darkens a little
-      if (ty[i - RW] === T.OBJ && ty[i + RW] !== T.OBJ && ty[i + RW] !== T.SKY) occ(i, 0.8);
+      if (ty[i - RBW] === T.OBJ && ty[i + RBW] !== T.OBJ && ty[i + RBW] !== T.SKY) occ(i, 0.8);
       continue;
     } else continue;
     for (let c = 0; c < 3; c++) {
@@ -528,7 +533,7 @@ export function paintRadio(st = {}) {
   for (let y = 164; y <= 168; y++) for (let x = 150; x <= 164; x++) set(x, y, (x + y) % 2 ? PAL.black : PAL.steelDk, T.FLOOR, y === 164 ? 1.4 : 1);
   for (let hx = 46 * S; hx < 150 * S; hx++) { const hy = Math.floor((171 + Math.sin(hx / S * 0.07) * 2.5) * S); px(hx, hy - 1, PAL.steel, T.FLOOR, 0.6); px(hx, hy, PAL.black, T.FLOOR, 1.5); px(hx, hy + 1, PAL.black, T.FLOOR, 1.1); }
   // 12. Foreground framing silhouettes: coiled cable bottom-left, crate bottom-right.
-  fill(0, 156, 45, H - 1, (x, y) => {
+  fill(-MX, 156, 45, H - 1, (x, y) => {
     const dx = (x - 14) / 30, dy = (y - 176) / 16, d = dx * dx + dy * dy;
     if (d >= 1) return null;
     const ringk = 0.7 + 0.5 * Math.abs(Math.sin(Math.sqrt(d) * 14));
@@ -551,7 +556,7 @@ export const paintScene = paintRadio;
 // Wooden ammo crate at the frame edge (foreground), planks, nails and a stencil band.
 export function crate(k, x0, y0) {
   const g = k.grain(0.5, 0.15);
-  k.fill(x0, y0, W - 1, H - 1, (x, y) => {
+  k.fill(x0, y0, W - 1 + MX, H - 1, (x, y) => {
     let kk = 1, n = N.FACE;
     if (y < y0 + 1) n = N.UP; else if (x < x0 + 0.5) n = N.LEFT;
     if ((y - y0) % 9 === 0 && y > y0) { kk *= 0.6; n = N.DOWN; } else if ((y - y0 - 0.5) % 9 === 0 && y > y0) n = N.UP;

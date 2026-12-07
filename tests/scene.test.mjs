@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { paintRadio, W, H, S, RW, RH, T, WIN } from '../src/scene.js';
-const at = (x, y) => (y * S * RW + x * S) * 4;   // first render pixel of a game pixel
+import { paintRadio, W, H, S, RW, RH, RBW, MX, T, WIN } from '../src/scene.js';
+const at = (x, y) => (y * S * RBW + (x + MX) * S) * 4;   // first render pixel of a game pixel
 import { ROOMS } from '../src/rooms.js';
 import { newState, paintState } from '../src/game.js';
 
@@ -9,7 +9,7 @@ test('every room paints 640x360 render buffers (2x the 320x180 game grid), deter
   const st = paintState(newState());
   for (const r of Object.values(ROOMS)) {
     const a = r.paint(st), b = r.paint(st);
-    assert.equal(a.alb.length, RW * RH * 4); assert.equal(RW, W * S); assert.equal(RH, H * S); assert.deepEqual(a.alb, b.alb); assert.deepEqual(a.emi, b.emi);
+    assert.equal(a.alb.length, RBW * RH * 4); assert.equal(RBW, (W + 2 * MX) * S); assert.equal(RH, H * S); assert.deepEqual(a.alb, b.alb); assert.deepEqual(a.emi, b.emi);
   }
 });
 test('embrasure is marked as sky so the shader draws the sea', () => {

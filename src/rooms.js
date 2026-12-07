@@ -1,7 +1,7 @@
 // The three rooms of relay K-4: entry (antechamber), radio room (hub) and guard room, plus the shore.
 // Every room shares the camera and the shell; each is painted from the puzzle state into albedo/emission buffers
 // at render resolution (S x the game grid), then weathered.
-import { N, domeN, bandN, W, H, S, RW, T, PAL, VP, WALL, makeKit, paintShell, doorway, paintRadio, leftEdge, rightEdge, weather, PIPE_DRIPS, crate, hash, vnoise, extinguisher, warnSign, wallClock, shelf, calendar, junction, debris } from './scene.js';
+import { N, domeN, bandN, W, H, S, RW, T, PAL, VP, WALL, MX, makeKit, paintShell, doorway, paintRadio, leftEdge, rightEdge, weather, PIPE_DRIPS, crate, hash, vnoise, extinguisher, warnSign, wallClock, shelf, calendar, junction, debris } from './scene.js';
 import { drawText } from './font.js';
 
 // Caged wall lamp; ch = emission channel when lit (1 amber, 2 emergency red).
@@ -125,9 +125,9 @@ export function paintAnte(st = {}) {
   }
   if (st.spoolTaken) for (let a = 0; a < 90; a++) { const t = a / 90 * Math.PI * 2; px(Math.floor((240 + Math.cos(t) * 5) * S), Math.floor((98 + Math.sin(t) * 1.5) * S), PAL.black, T.OBJ, 1.4); }
   // Floor: hazard band at the blast door, oil stain, foreground crates and a drum.
-  fill(0, 124, 60, 175, (x, y) => { const le = Math.max(0, leftEdge(y)); return x >= le && x < le + 6 ? [((Math.floor(x) + Math.floor(y)) >> 2) & 1 ? PAL.warn : PAL.black, T.FLOOR, 0.55 * (0.85 + hash(x, y) * 0.3)] : null; });
+  fill(-MX, 124, 60, 175, (x, y) => { const le = leftEdge(y); return x >= le && x < le + 6 ? [((Math.floor(x) + Math.floor(y)) >> 2) & 1 ? PAL.warn : PAL.black, T.FLOOR, 0.55 * (0.85 + hash(x, y) * 0.3)] : null; });
   const gc = grain(0.5, 0.15);
-  fill(0, 152, 43, H - 1, (x, y) => {
+  fill(-MX, 152, 43, H - 1, (x, y) => {
     if (y < 152 + (x >= 31 ? 6 : 0)) return null;
     let kk = (y === 152 || (x >= 31 && y === 158)) ? 1.9 : (y === 152.5 || (x >= 31 && y === 158.5)) ? 1.35 : x >= 43.5 ? 0.6 : 1;
     if (x >= 30 && x < 30.5 && y > 158) kk = 0.6;
@@ -243,11 +243,11 @@ export function paintCoast() {
   const { px, set, glow, glowH, fill, rect, box, line, text, grain } = k;
   const HOR = 102, SHORE = 128;
   // Sky and sea are shader-drawn (T.SKY) down to the shoreline, so the water stays visible.
-  rect(0, 0, W - 1, SHORE + 4, PAL.black, T.SKY);
+  rect(-MX, 0, W - 1 + MX, SHORE + 4, PAL.black, T.SKY);
   // Wet granite at the waterline, then smooth glacier-polished slabs (Swedish skerry rock) they stand on.
   const edgeAt = x => SHORE + Math.sin(x * 0.11) * 2 + Math.sin(x * 0.37 + 1) * 0.8 + (vnoise(x * 0.3, 9) - 0.5) * 2;
   const gs = grain(0.45, 0.1);
-  fill(0, SHORE - 4, W - 1, H - 1, (x, y) => {
+  fill(-MX, SHORE - 4, W - 1 + MX, H - 1, (x, y) => {
     const e = edgeAt(x);
     if (y < e - 2) return null;
     if (y < e + 2) { const foam = vnoise(x * 0.8, y * 2) > 0.45; return [foam ? [150, 156, 170] : [96, 102, 118], T.FLOOR, 1.05 + (hash(x, y) - 0.5) * 0.2]; }
@@ -261,11 +261,11 @@ export function paintCoast() {
   });
   // K-4 bunker: a low concrete mass, not a house. Service hatch open at grade.
   const gb = grain(0.4, 0.1);
-  fill(0, 72, 95, 147, (x, y) => {
+  fill(-MX, 72, 95, 147, (x, y) => {
     if (x >= 85 && y < 80 + (x - 85)) return null;
     const band = (y - 72) % 12 < 1 / S, seam = (x >= 40 && x < 40.5) || (x >= 68 && x < 68.5);
     const c = y < 75 || band || seam ? PAL.concrete : PAL.concreteDk;
-    let kk = 0.7 + (x < 8 ? 0.2 : 0) - x * 0.0015;
+    let kk = 0.72 - x * 0.0015;
     if (hash(x, y) > 0.985) kk *= 1.25;
     if (y < 75) kk = 1.15;
     if ((y - 72.5) % 12 < 1 / S && y > 73) kk *= 0.7;
@@ -273,9 +273,9 @@ export function paintCoast() {
     if (y > 120 && fbmLite(x * 0.2, y * 0.4) > 0.6 + (147 - y) * 0.008) return [PAL.moss, T.OBJ, kk * 1.1];   // lichen at the foot
     return [c, T.OBJ, kk * gb(x, y)];
   });
-  box(0, 142, 96, 152, PAL.concrete, T.OBJ, 0.12);
+  box(-MX, 142, 96, 152, PAL.concrete, T.OBJ, 0.12);
   // parapet and a vent pipe, so it reads as a military roof, not a gable
-  rect(0, 70, 88, 73, PAL.concrete, T.OBJ, (x, y) => y === 70 ? 1.25 : y === 70.5 ? 1.05 : y >= 73.5 ? 0.6 : 0.8);
+  rect(-MX, 70, 88, 73, PAL.concrete, T.OBJ, (x, y) => y === 70 ? 1.25 : y === 70.5 ? 1.05 : y >= 73.5 ? 0.6 : 0.8);
   k.pipe(17, 54, 19, 70, PAL.steelDk, T.OBJ, true);
   for (let a = 0; a < 48; a++) px(Math.round((18.5 + Math.cos(a / 48 * 6.28) * 2.4) * S), Math.round((54.5 + Math.sin(a / 48 * 6.28)) * S), PAL.steel, T.OBJ, 1.0);
   // narrow embrasure, dark
@@ -310,9 +310,9 @@ export function paintCoast() {
       return [[22, 30, 32], T.OBJ, needle * (tier < 0.18 ? 0.8 : 1), tier < 0.18 ? N.DOWN : domeN(Math.max(-1, Math.min(1, dx / Math.max(hw, 1))) * 0.9, -0.3)];
     });
   };
-  pine(14, 66, 32); pine(4, 74, 22); pine(30, 72, 18); pine(300, 140, 26); pine(312, 144, 18);
+  pine(14, 66, 32); pine(4, 74, 22); pine(30, 72, 18); pine(-14, 70, 28); pine(-36, 74, 24); pine(300, 140, 26); pine(312, 144, 18); pine(334, 142, 22); pine(352, 146, 16);
   // Foreground boulder, right: rounded granite with a lit top-left and a lichen patch.
-  fill(262, 150, W - 1, H - 1, (x, y) => {
+  fill(262, 150, W - 1 + MX, H - 1, (x, y) => {
     const dx = (x - 294) / 28, dy = (y - 170) / 16 + (vnoise(x * 0.2, 3) - 0.5) * 0.15;
     if (dx * dx + dy * dy >= 1) return null;
     const n = domeN(dx, dy);
@@ -332,7 +332,7 @@ export function paintCoast() {
       }
     }
   };
-  for (let i = 0; i < 26; i++) { const x = 4 + i * 12.3 + (hash(i, 2) - 0.5) * 8; if (x > 252 && x < 300) continue; tuft(x, 181 + hash(i, 5) * 2, 9 + hash(5, i) * 11, i % 3 !== 1); }
+  for (let i = -4; i < 30; i++) { const x = 4 + i * 12.3 + (hash(i + 9, 2) - 0.5) * 8; if (x > 252 && x < 300) continue; tuft(x, 181 + hash(i, 5) * 2, 9 + hash(5, i) * 11, i % 3 !== 1); }
   for (const [x, y, h, he] of [[276, 158, 8, 0], [316, 152, 12, 1], [100, 150, 6, 1], [236, 146, 5, 0]]) tuft(x, y, h, he);
   weather(k);
   return k;

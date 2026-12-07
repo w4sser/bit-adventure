@@ -35,7 +35,7 @@ canvas { image-rendering: pixelated; image-rendering: crisp-edges; }
 #sel[hidden] { display: none; }
 
 #menuBtn { position: absolute; width: 34px; height: 30px; padding: 0; background: rgba(7, 12, 18, .6); border: 2px solid #2c3a44; color: #9ab; font-size: 18px; line-height: 1; z-index: 6; }
-#menu { position: absolute; right: 12px; top: 48px; display: flex; flex-direction: column; gap: 6px; padding: 8px; background: rgba(7, 12, 18, .95); border: 2px solid #2c5a5c; z-index: 7; }
+#menu { position: absolute; right: calc(12px + env(safe-area-inset-right)); top: calc(48px + env(safe-area-inset-top)); display: flex; flex-direction: column; gap: 6px; padding: 8px; background: rgba(7, 12, 18, .95); border: 2px solid #2c5a5c; z-index: 7; }
 #menu[hidden] { display: none; }
 #menu button { background: #0f1a22; border: 1px solid #2c3a44; padding: 8px 12px; font-size: 13px; text-align: left; }
 #menu a.ver { display: block; background: #0f1a22; border: 1px solid #2c3a44; padding: 8px 12px; font-size: 13px; color: inherit; text-decoration: none; font-family: inherit; }

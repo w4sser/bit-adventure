@@ -1,5 +1,5 @@
 // The Quiet: shell around the puzzle logic. WebGL2 draws the room; small HTML layers carry text, inventory and panels.
-import { W, H, S, RW, RH } from './scene.js';
+import { W, H, S, RW, RH, MX, RBW } from './scene.js';
 import { ROOMS, clampWalk, ARRIVE, START, roomLights } from './rooms.js';
 import { paintChars, ATLAS_W, ATLAS_H } from './chars.js';
 import { VERT, FRAG } from './shader.js';
@@ -33,11 +33,11 @@ function tex(unit, w, h, data, name) {
   gl.uniform1i(gl.getUniformLocation(prog, name), unit);
   return t;
 }
-const texAlb = tex(0, RW, RH, new Uint8Array(RW * RH * 4), 'uAlb'), texEmi = tex(1, RW, RH, new Uint8Array(RW * RH * 4), 'uEmi');
+const texAlb = tex(0, RBW, RH, new Uint8Array(RBW * RH * 4), 'uAlb'), texEmi = tex(1, RBW, RH, new Uint8Array(RBW * RH * 4), 'uEmi');
 tex(2, ATLAS_W * S, ATLAS_H * S, paintChars(S), 'uChr');
-const texNrm = tex(3, RW, RH, new Uint8Array(RW * RH * 4), 'uNrm');
+const texNrm = tex(3, RBW, RH, new Uint8Array(RBW * RH * 4), 'uNrm');
 const U = {};
-for (const n of ['uT', 'uLv', 'uOp', 'uBit', 'uRoom', 'uPL', 'uPC', 'uCn', 'uSt', 'uView']) U[n] = gl.getUniformLocation(prog, n);
+for (const n of ['uT', 'uLv', 'uOp', 'uBit', 'uRoom', 'uPL', 'uPC', 'uCn', 'uSt', 'uView', 'uM']) U[n] = gl.getUniformLocation(prog, n);
 gl.uniform1i(U.uView, { light: 1, normal: 2 }[params.get('view')] || 0);   // ?view=light|normal: debug views
 const PL = new Float32Array(20), PC = new Float32Array(15), CN = new Float32Array(4);
 
@@ -72,9 +72,9 @@ function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ s, op: {
 let hotspots = [];
 function paintRoom() {
   const { alb, emi, nrm } = ROOMS[s.room].paint(G.paintState(s));
-  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, texAlb); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, RW, RH, gl.RGBA, gl.UNSIGNED_BYTE, alb);
-  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, texEmi); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, RW, RH, gl.RGBA, gl.UNSIGNED_BYTE, emi);
-  gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, texNrm); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, RW, RH, gl.RGBA, gl.UNSIGNED_BYTE, nrm);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, texAlb); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, RBW, RH, gl.RGBA, gl.UNSIGNED_BYTE, alb);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, texEmi); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, RBW, RH, gl.RGBA, gl.UNSIGNED_BYTE, emi);
+  gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, texNrm); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, RBW, RH, gl.RGBA, gl.UNSIGNED_BYTE, nrm);
 }
 function loadRoom() {
   hotspots = ROOMS[s.room].hotspots;
@@ -101,28 +101,42 @@ function updateLights(now) {
 }
 
 // ---------------- layout ----------------
-let cssScale = 2, offX = 0, offY = 0, cw = 640, ch = 360;
+// Fill the screen: the view is as tall as the screen, and on screens wider than 16:9 it shows up to MX game px
+// of extra room on each side (painted, not stretched). Taller screens (iPad) keep bars above and below.
+// gx = 0 sits at offX + margin * cssScale; offX/cw describe the whole canvas.
+let cssScale = 2, csX = 2, offX = 0, offY = 0, cw = 640, ch = 360, margin = 0;
+const safe = (() => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)'; document.body.appendChild(d); return d; })();
 function layout() {
   const dpr = window.devicePixelRatio || 1, vw = window.innerWidth, vh = window.innerHeight;
-  // Integer device pixels per render pixel when the screen allows it; below 1x, scale down smoothly.
-  const fit = Math.min(vw * dpr / RW, vh * dpr / RH), devR = fit >= 1 ? Math.floor(fit) : fit, dev = devR * S;
-  cssScale = dev / dpr; cw = W * cssScale; ch = H * cssScale;
-  offX = Math.round((vw - cw) / 2); offY = Math.round((vh - ch) / 2);
+  margin = Math.max(0, Math.min(MX, Math.ceil((H * vw / vh - W) / 2)));
+  const VW = (W + 2 * margin) * S;
+  if (canvas.width !== VW) { canvas.width = VW; gl.viewport(0, 0, VW, RH); }
+  gl.uniform1f(U.uM, margin);
+  const k = Math.min(vw / VW, vh / RH);                          // css px per render px (not rounded: fills the screen)
+  cssScale = k * S; cw = VW * k; ch = RH * k;
+  // Wider than 16:9 and within the margin: fill exactly (the whole-px margin leaves < 0.5% to stretch sideways).
+  if (vw / vh > W / H && margin < MX) { cw = vw; ch = vh; cssScale = vh / H; }
+  csX = cw / (W + 2 * margin);
+  offX = (vw - cw) / 2; offY = (vh - ch) / 2;
+  const dev = cssScale * dpr;
   Object.assign(canvas.style, { width: cw + 'px', height: ch + 'px', left: offX + 'px', top: offY + 'px' });
-  const k = Math.max(1, Math.round(dev / 2));
-  faceCv.style.width = (64 * k / dpr) + 'px'; faceCv.style.height = (56 * k / dpr) + 'px';
-  Object.assign(sayEl.style, { left: (offX + 8 * cssScale) + 'px', top: (offY + 6 * cssScale) + 'px', maxWidth: (cw - 16 * cssScale) + 'px' });
+  // UI keeps clear of the notch / Dynamic Island and the home indicator.
+  const cs = getComputedStyle(safe), sl = parseFloat(cs.paddingLeft) || 0, sr = parseFloat(cs.paddingRight) || 0, sb = parseFloat(cs.paddingBottom) || 0, st = parseFloat(cs.paddingTop) || 0;
+  const L = Math.max(offX + 4 * cssScale, sl + 6), R = Math.min(offX + cw - 4 * cssScale, vw - sr - 6), B = Math.min(offY + ch - 4 * cssScale, vh - sb - 4), Tp = Math.max(offY + 4 * cssScale, st + 4);
+  const kf = Math.max(1, Math.round(dev / 2));
+  faceCv.style.width = (64 * kf / dpr) + 'px'; faceCv.style.height = (56 * kf / dpr) + 'px';
+  Object.assign(sayEl.style, { left: (L + 4 * cssScale) + 'px', top: (Tp + 2 * cssScale) + 'px', maxWidth: (R - L - 8 * cssScale - 40) + 'px' });
   const slot = Math.round(Math.max(36, 20 * cssScale));
   document.documentElement.style.setProperty('--slot', slot + 'px');
   document.documentElement.style.setProperty('--icon', (16 * Math.max(1, Math.floor(slot * dpr / 16 * 0.8)) / dpr) + 'px');
-  Object.assign(invEl.style, { left: (offX + 4 * cssScale) + 'px', top: (offY + ch - slot - 4 * cssScale) + 'px' });
-  Object.assign(menuBtn.style, { left: (offX + cw - 4 * cssScale - 34) + 'px', top: (offY + 4 * cssScale) + 'px' });
+  Object.assign(invEl.style, { left: L + 'px', top: (B - slot) + 'px' });
+  Object.assign(menuBtn.style, { left: (R - 34) + 'px', top: Tp + 'px' });
   Object.assign(fadeEl.style, { left: offX + 'px', top: offY + 'px', width: cw + 'px', height: ch + 'px' });
   const p = $('panel'); Object.assign(p.style, { left: (offX + cw / 2) + 'px', top: (offY + ch / 2) + 'px', maxWidth: (cw - 8) + 'px', maxHeight: (ch - 8) + 'px' });
   Object.assign(endEl.style, { left: offX + 'px', top: offY + 'px', width: cw + 'px', height: ch + 'px' });
 }
 window.addEventListener('resize', layout); layout();
-function toClient(gx, gy) { return [offX + gx * cssScale, offY + gy * cssScale]; }
+function toClient(gx, gy) { return [offX + (gx + margin) * csX, offY + gy * cssScale]; }
 
 // ---------------- dialogue ----------------
 const SPEAK = { bit: 'BIT', duty: 'DUTY \u00b7 TAPE', harbor: 'HARBOR \u00b7 INTERCOM', relay: 'RELAY \u00b7 RACK', op: 'OPERATOR' };
@@ -224,7 +238,7 @@ canvas.addEventListener('pointerdown', ev => {
   const now = performance.now() / 1000;
   if (rt.line) { if (now - rt.lineAt > 0.35) hideLine(); return; }
   if (rt.queue.length) return;
-  const gx = (ev.clientX - offX) / cssScale, gy = (ev.clientY - offY) / cssScale;
+  const gx = (ev.clientX - offX) / csX - margin, gy = (ev.clientY - offY) / cssScale;
   // Things in the room win over BIT, who drifts in front of them; BIT answers when tapped over empty space (or via the menu).
   const h = hit(gx, gy);
   if ((!h || h.big) && Math.abs(gx - rt.bit.x) < 18 && Math.abs(gy - rt.bit.y) < 20) { label('BIT', rt.bit.x, rt.bit.y - 22); play(s.sel ? G.use(s, s.sel, 'bit') : G.askBit(s)); return; }
