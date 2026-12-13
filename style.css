@@ -93,6 +93,18 @@ canvas { image-rendering: pixelated; image-rendering: crisp-edges; }
 #end .q { color: #75CFCC; font-size: 15px; margin-bottom: 10px; }
 #end .meta { color: #8aa; font-size: 11px; letter-spacing: .15em; margin-top: 8px; }
 #end .again { margin-top: 14px; background: #142029; border: 2px solid #75CFCC; padding: 10px 18px; color: #75CFCC; font-weight: 700; }
+#end .next { margin-top: 12px; } #end .next[hidden], #end .discord[hidden], #end .notify[hidden] { display: none; }
+#end .notify { display: flex; gap: 8px; justify-content: center; }
+#end .notify input { width: 220px; max-width: 52vw; box-sizing: border-box; background: #0b1218; border: 2px solid #3a5a5e; color: #F2E9D6; padding: 9px 10px; font: 16px monospace; border-radius: 0; }
+#end .notify input:focus { outline: none; border-color: #75CFCC; }
+#end .notify .hp { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+#end .notify button { background: #75CFCC; border: 2px solid #75CFCC; color: #07090f; padding: 9px 14px; font-weight: 700; }
+#end .msg { font-size: 11px; color: #8aa; margin-top: 6px; } #end .msg.ok { color: #75CFCC; font-size: 13px; }
+#end .row { display: flex; gap: 10px; justify-content: center; align-items: center; margin-top: 12px; }
+#end .row .again { margin-top: 0; }
+#end .discord { padding: 10px 18px; border: 2px solid #75CFCC; background: #75CFCC; color: #07090f; font-weight: 700; text-decoration: none; }
+#end .next:not([hidden]) ~ .row .discord { background: #142029; color: #75CFCC; }
+@media (max-height: 400px) { #end { padding: 10px 20px; } #end h1 { margin-bottom: 4px; font-size: 18px; } #end .q { margin-bottom: 4px; font-size: 14px; } #end p { line-height: 1.35; } #end .meta { margin-top: 2px; } }
 
 #fps[hidden] { display: none; }
 #fps { position: absolute; right: 6px; bottom: 4px; color: #75CFCC; font: 10px monospace; opacity: .7; pointer-events: none; }

@@ -248,7 +248,7 @@ canvas.addEventListener('pointerdown', ev => {
   if (h) { label(s.sel && !h.to ? G.ITEMS[s.sel] + ' \u2192 ' + h.name : h.name, (h.rect[0] + h.rect[2]) / 2, h.rect[1] - 3); rt.pending = { h, item: h.to ? null : s.sel }; walkTo(h.at[0], h.at[1]); return; }
   rt.pending = null; walkTo(gx, gy);
 });
-document.addEventListener('keydown', e => { if (e.key === 'h') play(G.askBit(s)); });
+document.addEventListener('keydown', e => { if (e.key === 'h' && !(e.target instanceof HTMLInputElement)) play(G.askBit(s)); });
 
 // ---------------- menu, ending ----------------
 menuBtn.addEventListener('click', () => { menuEl.hidden = !menuEl.hidden; menuEl.querySelector('.restart').textContent = 'Restart'; });
@@ -270,6 +270,22 @@ function showEnd() {
   endEl.hidden = false; requestAnimationFrame(() => endEl.classList.add('on'));
 }
 endEl.querySelector('.again').addEventListener('click', restart);
+// Next step after the ending (release only: /api/subscribe and /discord live on protocolrebirth.com).
+if (RELEASE) {
+  const next = endEl.querySelector('.next'), form = endEl.querySelector('.notify'), msg = endEl.querySelector('.msg'), dc = endEl.querySelector('.discord');
+  next.hidden = false; dc.hidden = false;
+  dc.addEventListener('click', () => track.discord(s.playMs));
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    const btn = form.querySelector('button'); btn.disabled = true;
+    try {
+      const r = await fetch(form.action, { method: 'POST', body: new FormData(form), headers: { Accept: 'application/json' } });
+      const j = await r.json(); msg.textContent = j.message;
+      if (j.ok) { form.hidden = true; msg.classList.add('ok'); track.signup(s.playMs); }
+    } catch { msg.textContent = 'No signal. Try again.'; }
+    btn.disabled = false;
+  });
+}
 
 // ---------------- loop ----------------
 const SPEED = 46;

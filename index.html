@@ -29,7 +29,15 @@
   <p class="q">&ldquo;Hold the line. Someone will answer.&rdquo;</p>
   <p>Relay K-4 answered. The Encrypted Drive goes home with BIT.<br>BIT can&rsquo;t read it yet. BIT really wants to read it.</p>
   <p class="meta">Time <span class="time">0:00</span></p>
-  <button class="again">Play again</button>
+  <div class="next" hidden>
+    <form class="notify" action="/api/subscribe" method="post" novalidate>
+      <input name="email" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" aria-label="Email address" required>
+      <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <button type="submit">Signal me</button>
+    </form>
+    <p class="msg" role="status" aria-live="polite">One email when BIT reads the drive. Nothing else.</p>
+  </div>
+  <div class="row"><a class="discord" href="/discord" target="_blank" rel="noopener" hidden>Join the Discord</a><button class="again">Play again</button></div>
 </div>
 <div id="fps" hidden></div>
 <div id="rotate">Turn your phone sideways.</div>

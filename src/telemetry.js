@@ -21,4 +21,6 @@ export const track = {
   hint: (goal, ms) => send('hint', goal, ms),
   end: ms => { if (!ended) { ended = true; send('end', 'end', ms); } },
   leave: ms => send('leave', lastGoal || '', ms),
+  signup: ms => send('signup', 'end', ms),
+  discord: ms => send('discord', 'end', ms),
 };
